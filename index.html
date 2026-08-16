@@ -1,0 +1,3191 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RAPS-ST · 원전 중대사고 선원항 워크벤치</title>
+<style>
+/* ============================================================
+   RAPS-ST Workbench — design tokens
+   색은 장식이 아니라 물리 채널이다:
+     cyan   = 방사능 / 신호 / 계수
+     amber  = 온도 / 열 / 에너지
+     magenta= 경보 / 즉발임계 / 폭굉
+     green  = 안전여유 / 정상
+     violet = 확률 / 통계 / 불확실성
+   ============================================================ */
+:root{
+  --ink:#0C1220; --ink2:#0F1727; --panel:#141E31; --panel2:#18243A;
+  --rule:#26344C; --rule2:#33455F;
+  --tx:#DCE5F2; --tx2:#93A6C1; --tx3:#61748F;
+  --cyan:#46D6E8; --cyan-d:#1B8A99;
+  --amber:#F5A93C; --amber-d:#A76F19;
+  --mag:#F0619B; --mag-d:#A32F63;
+  --ok:#57D68C; --ok-d:#2A8551;
+  --vio:#9B8CF0; --vio-d:#5D4FA8;
+  --hz0:#2E6B8F; --hz1:#46D6E8; --hz2:#8FE07A; --hz3:#F5D03C; --hz4:#F5883C; --hz5:#F0619B;
+  --mono:ui-monospace,"SF Mono","JetBrains Mono","IBM Plex Mono",Consolas,"D2Coding","Noto Sans Mono CJK KR",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Pretendard,"Noto Sans KR","Malgun Gothic",sans-serif;
+  --r:10px; --sp:14px;
+  --rail:196px; --dock:318px;
+}
+[data-theme="day"]{
+  --ink:#EEF2F8; --ink2:#E4EAF3; --panel:#FFFFFF; --panel2:#F5F8FC;
+  --rule:#CBD6E6; --rule2:#B0C0D6;
+  --tx:#12203A; --tx2:#4A5D7C; --tx3:#7488A6;
+  --cyan:#0E8FA5; --amber:#B9740B; --mag:#C22C6C; --ok:#1E8A52; --vio:#5A46C4;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  background:var(--ink); color:var(--tx); font-family:var(--sans);
+  font-size:13px; line-height:1.45; overflow:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:var(--rule);border-radius:6px}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- app grid ---------- */
+#app{display:grid;grid-template-rows:auto auto 1fr auto;height:100%}
+
+/* ---------- top bar ---------- */
+#top{display:flex;align-items:center;gap:12px;padding:8px 14px;border-bottom:1px solid var(--rule);background:linear-gradient(180deg,var(--ink2),var(--ink))}
+.brand{display:flex;align-items:baseline;gap:9px;flex-shrink:0}
+.brand b{font-family:var(--mono);font-size:15px;letter-spacing:.10em;color:var(--cyan)}
+.brand span{font-size:10.5px;color:var(--tx3);letter-spacing:.16em;text-transform:uppercase}
+#top .grow{flex:1}
+.tbtn{background:var(--panel);border:1px solid var(--rule);border-radius:7px;padding:5px 10px;cursor:pointer;color:var(--tx2);font-size:11.5px;white-space:nowrap;transition:.14s}
+.tbtn:hover{border-color:var(--cyan-d);color:var(--tx)}
+.tbtn.on{background:var(--cyan-d);border-color:var(--cyan);color:#04121A;font-weight:700}
+.seg{display:flex;border:1px solid var(--rule);border-radius:7px;overflow:hidden}
+.seg button{background:transparent;border:0;padding:5px 9px;cursor:pointer;color:var(--tx3);font-size:11px}
+.seg button.on{background:var(--cyan-d);color:#04121A;font-weight:700}
+
+/* ---------- causal chain ribbon (signature) ---------- */
+#chain{display:flex;align-items:stretch;gap:0;padding:0 10px 0;background:var(--ink2);border-bottom:1px solid var(--rule);overflow-x:auto}
+.cnode{position:relative;flex:1 1 0;min-width:92px;padding:7px 6px 8px;cursor:pointer;border-bottom:2.5px solid transparent;transition:.2s}
+.cnode:hover{background:rgba(70,214,232,.06)}
+.cnode .cn-i{font-family:var(--mono);font-size:9px;color:var(--tx3);letter-spacing:.1em}
+.cnode .cn-t{font-size:11.5px;font-weight:600;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cnode .cn-v{font-family:var(--mono);font-size:10.5px;color:var(--tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cnode.act{border-bottom-color:var(--cyan)}
+.cnode.act .cn-t{color:var(--tx)}
+.cnode.act .cn-v{color:var(--cyan)}
+.cnode.hot{border-bottom-color:var(--amber)}
+.cnode.hot .cn-v{color:var(--amber)}
+.cnode.alarm{border-bottom-color:var(--mag);animation:pulse 1.1s infinite}
+.cnode.alarm .cn-v{color:var(--mag)}
+.cnode:not(:last-child)::after{content:"";position:absolute;right:-1px;top:22%;height:56%;width:1px;background:var(--rule)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.cnode.alarm{animation:none}}
+
+/* ---------- body ---------- */
+#body{display:grid;grid-template-columns:var(--rail) 1fr var(--dock);min-height:0;overflow:hidden}
+body.no-dock #body{grid-template-columns:var(--rail) 1fr 0}
+body.no-dock #dock{display:none}
+body.no-rail #body{grid-template-columns:52px 1fr var(--dock)}
+body.no-rail .rl-t{display:none}
+
+/* ---------- left rail ---------- */
+#rail{border-right:1px solid var(--rule);background:var(--ink2);overflow-y:auto;padding:8px 6px}
+.rl{display:flex;align-items:center;gap:9px;width:100%;background:transparent;border:0;border-radius:8px;padding:8px 8px;cursor:pointer;color:var(--tx2);text-align:left;transition:.14s}
+.rl:hover{background:var(--panel)}
+.rl.on{background:var(--panel2);color:var(--tx);box-shadow:inset 2.5px 0 0 var(--cyan)}
+.rl-n{font-family:var(--mono);font-size:9.5px;color:var(--tx3);width:15px;flex-shrink:0}
+.rl.on .rl-n{color:var(--cyan)}
+.rl-g{font-size:16px;width:19px;text-align:center;flex-shrink:0;filter:grayscale(.35)}
+.rl.on .rl-g{filter:none}
+.rl-t{font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden}
+.rl-sec{font-family:var(--mono);font-size:8.5px;color:var(--tx3);letter-spacing:.16em;padding:11px 9px 4px;text-transform:uppercase}
+
+/* ---------- main ---------- */
+#main{overflow-y:auto;padding:14px;min-width:0}
+.grid{display:grid;gap:12px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g23{grid-template-columns:2fr 1fr}
+.g32{grid-template-columns:1fr 2fr}
+@media(max-width:1240px){.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:980px){.g2,.g3,.g23,.g32{grid-template-columns:1fr}}
+
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.card>header{display:flex;align-items:center;gap:8px;padding:8px 11px;border-bottom:1px solid var(--rule);background:var(--panel2)}
+.card>header h3{margin:0;font-size:11.5px;font-weight:700;letter-spacing:.02em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card>header .eyebrow{font-family:var(--mono);font-size:8.5px;color:var(--tx3);letter-spacing:.15em;text-transform:uppercase}
+.card .bd{padding:11px;flex:1;min-width:0}
+.card .bd.tight{padding:7px}
+.icb{background:transparent;border:1px solid transparent;border-radius:5px;width:22px;height:22px;line-height:1;cursor:pointer;color:var(--tx3);font-size:12px;flex-shrink:0}
+.icb:hover{background:var(--ink);color:var(--cyan);border-color:var(--rule)}
+
+/* ---------- controls ---------- */
+.ctl{margin:0 0 10px}
+.ctl label{display:flex;align-items:baseline;gap:6px;font-size:11px;color:var(--tx2);margin-bottom:3px}
+.ctl label b{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--cyan);font-weight:600}
+input[type=range]{width:100%;-webkit-appearance:none;height:18px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;background:var(--rule);border-radius:3px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:var(--cyan);margin-top:-4.5px;border:2px solid var(--ink);box-shadow:0 0 0 1px var(--cyan-d)}
+input[type=range]::-moz-range-track{height:4px;background:var(--rule);border-radius:3px}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border:2px solid var(--ink);border-radius:50%;background:var(--cyan)}
+select,input[type=number],input[type=text]{width:100%;background:var(--ink);border:1px solid var(--rule);border-radius:6px;padding:5px 7px;font-size:11.5px}
+select:focus,input:focus,button:focus-visible,.rl:focus-visible,.cnode:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+.chk{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--tx2);padding:3px 0;cursor:pointer}
+.chk input{accent-color:var(--cyan);width:13px;height:13px}
+.row{display:flex;gap:7px;flex-wrap:wrap}
+.row>*{flex:1;min-width:0}
+
+/* ---------- readouts ---------- */
+.ro{display:flex;flex-direction:column;gap:1px;padding:7px 9px;background:var(--ink);border:1px solid var(--rule);border-radius:8px}
+.ro .k{font-size:9.5px;color:var(--tx3);letter-spacing:.06em;text-transform:uppercase;font-family:var(--mono)}
+.ro .v{font-family:var(--mono);font-size:16px;font-weight:600;letter-spacing:-.01em;line-height:1.15}
+.ro .u{font-size:9.5px;color:var(--tx3);font-family:var(--mono)}
+.ro.c .v{color:var(--cyan)} .ro.a .v{color:var(--amber)} .ro.m .v{color:var(--mag)}
+.ro.g .v{color:var(--ok)} .ro.v .v{color:var(--vio)}
+.ros{display:grid;gap:7px;grid-template-columns:repeat(auto-fit,minmax(108px,1fr))}
+
+/* ---------- tables ---------- */
+table{width:100%;border-collapse:collapse;font-size:11px}
+th{text-align:left;font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--tx3);padding:5px 6px;border-bottom:1px solid var(--rule);position:sticky;top:0;background:var(--panel)}
+td{padding:4px 6px;border-bottom:1px solid var(--rule);white-space:nowrap}
+td.n,th.n{text-align:right;font-family:var(--mono)}
+tbody tr:hover{background:var(--panel2)}
+.scroll{max-height:330px;overflow:auto}
+
+/* ---------- canvas ---------- */
+canvas{display:block;width:100%;border-radius:6px;background:var(--ink)}
+
+/* ---------- badges / notes ---------- */
+.bdg{display:inline-block;font-family:var(--mono);font-size:9px;padding:1.5px 6px;border-radius:20px;border:1px solid;letter-spacing:.05em}
+.bdg.c{color:var(--cyan);border-color:var(--cyan-d)}
+.bdg.a{color:var(--amber);border-color:var(--amber-d)}
+.bdg.m{color:var(--mag);border-color:var(--mag-d)}
+.bdg.g{color:var(--ok);border-color:var(--ok-d)}
+.bdg.v{color:var(--vio);border-color:var(--vio-d)}
+.note{font-size:10.5px;color:var(--tx3);line-height:1.5;margin:8px 0 0}
+.note b{color:var(--tx2)}
+.eq{font-family:var(--mono);font-size:11px;background:var(--ink);border:1px solid var(--rule);border-left:2.5px solid var(--cyan-d);border-radius:0 6px 6px 0;padding:7px 9px;margin:7px 0;overflow-x:auto;color:var(--tx2);white-space:pre}
+.alarm-bar{display:none;padding:7px 11px;border-radius:7px;font-size:11.5px;font-weight:600;margin-bottom:10px;border:1px solid}
+.alarm-bar.show{display:block}
+.alarm-bar.warn{background:rgba(245,169,60,.10);border-color:var(--amber-d);color:var(--amber)}
+.alarm-bar.crit{background:rgba(240,97,155,.11);border-color:var(--mag-d);color:var(--mag)}
+.alarm-bar.good{background:rgba(87,214,140,.09);border-color:var(--ok-d);color:var(--ok)}
+
+/* ---------- tooltip / 말풍선 ---------- */
+[data-tip]{cursor:help;border-bottom:1px dotted var(--tx3)}
+#tip{position:fixed;z-index:9000;max-width:340px;background:var(--panel2);border:1px solid var(--cyan-d);border-radius:9px;padding:9px 11px;font-size:11.5px;line-height:1.55;color:var(--tx);box-shadow:0 10px 34px rgba(0,0,0,.55);pointer-events:none;opacity:0;transition:opacity .12s;display:none}
+#tip.show{opacity:1;display:block}
+#tip .lv{font-family:var(--mono);font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan);display:block;margin-bottom:4px}
+#tip .adv{margin-top:6px;padding-top:6px;border-top:1px solid var(--rule);color:var(--tx2);font-size:10.5px}
+
+/* ---------- right dock ---------- */
+#dock{border-left:1px solid var(--rule);background:var(--ink2);overflow-y:auto;padding:11px}
+#dock h4{margin:0 0 7px;font-family:var(--mono);font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--tx3)}
+.dsec{border-bottom:1px solid var(--rule);padding-bottom:11px;margin-bottom:11px}
+.dsec:last-child{border:0}
+
+/* ---------- transport ---------- */
+#trans{display:flex;align-items:center;gap:11px;padding:7px 14px;border-top:1px solid var(--rule);background:var(--ink2)}
+#trans .pb{background:var(--cyan-d);color:#04121A;border:0;border-radius:7px;width:34px;height:28px;font-size:13px;cursor:pointer;font-weight:700}
+#trans .pb.pause{background:var(--amber-d);color:#140C02}
+#tScrub{flex:1}
+.tread{font-family:var(--mono);font-size:12px;color:var(--amber);min-width:130px;text-align:right}
+.phase{font-family:var(--mono);font-size:9.5px;padding:2px 8px;border-radius:14px;border:1px solid var(--rule);color:var(--tx2);white-space:nowrap}
+
+/* ---------- modal ---------- */
+#modal{position:fixed;inset:0;background:rgba(4,8,16,.86);z-index:8000;display:none;padding:22px}
+#modal.show{display:flex;align-items:center;justify-content:center}
+#modalIn{background:var(--panel);border:1px solid var(--rule2);border-radius:14px;width:100%;height:100%;max-width:1500px;display:flex;flex-direction:column;overflow:hidden}
+#modalIn>header{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--rule);background:var(--panel2)}
+#modalIn>header h3{margin:0;font-size:13px;flex:1}
+#modalBd{flex:1;overflow:auto;padding:16px}
+#modalBd canvas{max-height:none}
+
+/* ---------- misc ---------- */
+.legend{display:flex;gap:11px;flex-wrap:wrap;font-size:10px;color:var(--tx2);margin-top:7px}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.pill{display:inline-flex;align-items:center;gap:5px;background:var(--ink);border:1px solid var(--rule);border-radius:16px;padding:3px 9px;font-size:10.5px;color:var(--tx2);cursor:pointer}
+.pill:hover{border-color:var(--cyan-d);color:var(--tx)}
+.pill.on{background:var(--cyan-d);color:#04121A;border-color:var(--cyan);font-weight:600}
+.hide{display:none!important}
+.lvl-2,.lvl-3{display:none}
+body[data-lvl="2"] .lvl-2{display:block}
+body[data-lvl="3"] .lvl-2,body[data-lvl="3"] .lvl-3{display:block}
+body[data-lvl="1"] .adv-only{display:none!important}
+#toast{position:fixed;bottom:64px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--cyan-d);border-radius:9px;padding:9px 16px;font-size:12px;z-index:9500;opacity:0;transition:.25s;pointer-events:none}
+#toast.show{opacity:1}
+.kbd{font-family:var(--mono);font-size:9.5px;background:var(--ink);border:1px solid var(--rule);border-bottom-width:2px;border-radius:4px;padding:1px 5px;color:var(--tx2)}
+
+
+/* ---------- GitHub Pages 사용자 확인 게이트 ---------- */
+html.auth-locked, body.auth-locked { overflow:hidden !important; }
+body.auth-locked #app { visibility:hidden; pointer-events:none; user-select:none; }
+#authGate{
+  position:fixed; inset:0; z-index:20000; display:none;
+  align-items:center; justify-content:center; padding:22px;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(70,214,232,.10), transparent 32%),
+    radial-gradient(circle at 82% 88%, rgba(155,140,240,.08), transparent 34%),
+    var(--ink);
+}
+body.auth-locked #authGate{display:flex}
+.auth-card{
+  width:min(440px,100%); background:var(--panel); border:1px solid var(--rule2);
+  border-radius:16px; box-shadow:0 24px 80px rgba(0,0,0,.45); overflow:hidden;
+}
+.auth-head{padding:18px 20px 14px;border-bottom:1px solid var(--rule);background:var(--panel2)}
+.auth-brand{font-family:var(--mono);font-size:12px;letter-spacing:.13em;color:var(--cyan);font-weight:700}
+.auth-head h1{font-size:21px;margin:8px 0 5px;letter-spacing:-.02em}
+.auth-head p{margin:0;color:var(--tx2);font-size:12px;line-height:1.6}
+.auth-body{padding:18px 20px 20px}
+.auth-body label{display:block;color:var(--tx2);font-size:11px;margin:0 0 6px}
+.auth-row{display:grid;grid-template-columns:1fr auto;gap:8px}
+#authPassword{
+  min-width:0; width:100%; background:var(--ink); border:1px solid var(--rule2);
+  border-radius:8px; padding:9px 10px; font-size:13px; color:var(--tx);
+}
+#authPassword:focus{outline:2px solid var(--cyan);outline-offset:1px}
+#authSubmit{
+  min-width:76px; border:1px solid var(--cyan); border-radius:8px; padding:8px 14px;
+  background:var(--cyan-d); color:#04121A; font-weight:800; cursor:pointer;
+}
+#authSubmit:hover{filter:brightness(1.08)}
+#authError{min-height:20px;margin-top:7px;font-size:11px;color:var(--mag)}
+.auth-foot{display:flex;justify-content:space-between;gap:10px;margin-top:10px;color:var(--tx3);font-family:var(--mono);font-size:9.5px}
+#bLock{white-space:nowrap}
+@media(max-width:520px){
+  .auth-row{grid-template-columns:1fr}
+  #authSubmit{width:100%}
+}
+
+</style>
+
+
+
+<!-- ============ USER AUTHENTICATION ============ -->
+<div id="authGate" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+  <section class="auth-card">
+    <div class="auth-head">
+      <div class="auth-brand">RAPS·ST</div>
+      <h1 id="authTitle">사용자 확인</h1>
+      <p>이 워크벤치를 사용하려면 비밀번호를 입력하세요. 인증은 현재 브라우저 탭이 열려 있는 동안 유지됩니다.</p>
+    </div>
+    <form class="auth-body" id="authForm" autocomplete="off">
+      <label for="authPassword">비밀번호</label>
+      <div class="auth-row">
+        <input id="authPassword" type="password" inputmode="text" autocomplete="current-password" aria-describedby="authError" autofocus>
+        <button id="authSubmit" type="submit">확인</button>
+      </div>
+      <div id="authError" role="alert" aria-live="polite"></div>
+      <div class="auth-foot"><span>GitHub Pages</span><span>RAPS-ST Workbench</span></div>
+    </form>
+  </section>
+</div>
+
+<div id="app">
+
+  <!-- ============ TOP ============ -->
+  <div id="top">
+    <div class="brand"><b>RAPS·ST</b><span>Severe Accident Source-Term Workbench</span></div>
+    <div class="grow"></div>
+    <select id="preset" style="width:220px" title="시나리오 프리셋"></select>
+    <div class="seg" title="설명 깊이 — 툴팁과 본문 상세도가 바뀝니다">
+      <button data-lvl="1">초급</button><button data-lvl="2" class="on">중급</button><button data-lvl="3">전문가</button>
+    </div>
+    <button class="tbtn" id="bLedger" title="계산 원장 (L)">∑ 원장</button>
+    <button class="tbtn" id="bTheme" title="테마 (T)">◐</button>
+    <button class="tbtn" id="bDock" title="인스펙터 (I)">◨</button>
+    <button class="tbtn" id="bExport" title="내보내기 (E)">↓ 내보내기</button>
+    <button class="tbtn" id="bHelp" title="도움말 (?)">?</button>
+    <button class="tbtn" id="bLock" title="사용자 확인 잠금">⌁ 잠금</button>
+  </div>
+
+  <!-- ============ CAUSAL CHAIN ============ -->
+  <div id="chain"></div>
+
+  <!-- ============ BODY ============ -->
+  <div id="body">
+    <nav id="rail"></nav>
+    <main id="main"></main>
+    <aside id="dock"></aside>
+  </div>
+
+  <!-- ============ TRANSPORT ============ -->
+  <div id="trans">
+    <button class="pb" id="bPlay" title="재생/정지 (Space)">▶</button>
+    <button class="tbtn" id="bRewind" title="처음으로 (R)">⏮</button>
+    <span class="phase" id="phaseTag">정상운전</span>
+    <input type="range" id="tScrub" min="0" max="50400" step="10" value="0">
+    <div class="seg" id="spdSeg">
+      <button data-spd="1">1×</button><button data-spd="10">10×</button>
+      <button data-spd="60" class="on">60×</button><button data-spd="300">300×</button><button data-spd="1800">1800×</button>
+    </div>
+    <div class="tread" id="tRead">t = 0.00 h</div>
+  </div>
+</div>
+
+<div id="tip"></div>
+<div id="toast"></div>
+<div id="modal"><div id="modalIn">
+  <header><h3 id="modalTitle"></h3><button class="icb" id="modalClose">✕</button></header>
+  <div id="modalBd"></div>
+</div></div>
+
+
+
+<script>
+/* ==========================================================================\n   STATIC USER GATE — GitHub Pages friendly\n   - SHA-256("redpass") 비교\n   - 성공 상태는 sessionStorage에만 저장되어 탭/브라우저 세션 종료 시 해제\n   - 정적 사이트 특성상 서버측 접근제어가 아니라 UI 수준의 사용자 확인 기능\n   ========================================================================== */
+(function(){
+  'use strict';
+  const KEY='raps_st_auth_v1';
+  const EXPECTED='09090c74379eedfd5cb1abf8fbcf40f0933937fd4e1a9d5f63982f43a18f304f';
+  let volatileOK=false;
+
+  function storedOK(){
+    if(volatileOK) return true;
+    try { return sessionStorage.getItem(KEY)==='ok'; } catch(_){ return false; }
+  }
+  function storeOK(){
+    volatileOK=true;
+    try { sessionStorage.setItem(KEY,'ok'); } catch(_){}
+  }
+  function clearOK(){
+    volatileOK=false;
+    try { sessionStorage.removeItem(KEY); } catch(_){}
+  }
+  function setLocked(locked){
+    document.documentElement.classList.toggle('auth-locked',locked);
+    if(document.body) document.body.classList.toggle('auth-locked',locked);
+  }
+  async function digest(s){
+    if(window.crypto && crypto.subtle){
+      const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
+      return Array.from(new Uint8Array(buf),b=>b.toString(16).padStart(2,'0')).join('');
+    }
+    // 일부 file:// 환경의 WebCrypto 미지원 대비. GitHub Pages에서는 위 SHA-256 경로 사용.
+    const fallback=String.fromCharCode(114,101,100,112,97,115,115);
+    return s===fallback ? EXPECTED : '';
+  }
+  function unlock(){
+    storeOK(); setLocked(false);
+    const gate=document.getElementById('authGate');
+    if(gate) gate.setAttribute('aria-hidden','true');
+  }
+  function lock(){
+    clearOK(); setLocked(true);
+    const gate=document.getElementById('authGate');
+    if(gate) gate.removeAttribute('aria-hidden');
+    const pass=document.getElementById('authPassword');
+    if(pass){ pass.value=''; setTimeout(()=>pass.focus(),0); }
+  }
+
+  // 앱 스크립트가 초기화되기 전부터 화면을 잠근다.
+  setLocked(!storedOK());
+
+  document.addEventListener('DOMContentLoaded',()=>{
+    if(storedOK()) unlock(); else lock();
+    const form=document.getElementById('authForm');
+    const pass=document.getElementById('authPassword');
+    const err=document.getElementById('authError');
+    if(form){
+      form.addEventListener('submit',async e=>{
+        e.preventDefault();
+        if(err) err.textContent='확인 중…';
+        try{
+          const h=await digest(pass ? pass.value : '');
+          if(h===EXPECTED){
+            if(err) err.textContent='';
+            unlock();
+          }else{
+            if(err) err.textContent='비밀번호가 올바르지 않습니다.';
+            if(pass){ pass.select(); pass.focus(); }
+          }
+        }catch(_){
+          if(err) err.textContent='비밀번호 확인 중 오류가 발생했습니다.';
+        }
+      });
+    }
+    const b=document.getElementById('bLock');
+    if(b) b.addEventListener('click',lock);
+  });
+
+  // 잠긴 동안 기존 워크벤치 단축키가 백그라운드에서 작동하지 않도록 차단.
+  document.addEventListener('keydown',e=>{
+    if(!document.documentElement.classList.contains('auth-locked')) return;
+    if(e.target && e.target.closest && e.target.closest('#authGate')) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  },true);
+
+  window.RAPS_AUTH={lock,unlock};
+})();
+</script>
+
+<script>
+/* ==========================================================================
+   RAPS-ST WORKBENCH — PHYSICS ENGINE
+   근거: TR-2026-08-NPP-SOURCETERM-II (본 저장소 보고서)
+   모든 상수는 출처 태그를 갖는다.  IAEA=핵자료, NRC=규제, DCD=APR1400
+   ========================================================================== */
+'use strict';
+const LN2=Math.log(2), D=86400, H=3600, MIN=60, Y=365.25*D, NA=6.02214076e23;
+const lam=T=>LN2/T;
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const lerp=(a,b,t)=>a+(b-a)*t;
+
+/* ---------- 핵자료 (IAEA Live Chart / ENSDF, 2026-08-10 추출) ---------- */
+/* [name, 누적수율(U235 thermal, frac), T½(s), 주γ(keV), Iγ(frac), 화학군, 원소, 질량수 ] */
+const NUC=[
+ ["Kr-85m" ,0.01303 ,4.480*H   ,151.195 ,0.752   ,"NG","Kr",85 ],
+ ["Kr-85"  ,0.00286 ,10.739*Y  ,513.997 ,0.00434 ,"NG","Kr",85 ],
+ ["Kr-87"  ,0.0254  ,76.3*MIN  ,402.588 ,0.496   ,"NG","Kr",87 ],
+ ["Kr-88"  ,0.0356  ,2.825*H   ,196.301 ,0.260   ,"NG","Kr",88 ],
+ ["Xe-131m",0.000313,11.84*D   ,163.930 ,0.0195  ,"NG","Xe",131],
+ ["Xe-133m",0.00189 ,2.198*D   ,233.221 ,0.1012  ,"NG","Xe",133],
+ ["Xe-133" ,0.0660  ,5.2475*D  ,80.998  ,0.369   ,"NG","Xe",133],
+ ["Xe-135" ,0.0661  ,9.14*H    ,249.794 ,0.900   ,"NG","Xe",135],
+ ["I-131"  ,0.02878 ,8.0252*D  ,364.489 ,0.815   ,"HA","I" ,131],
+ ["I-132"  ,0.04276 ,2.295*H   ,667.714 ,0.987   ,"HA","I" ,132],
+ ["I-133"  ,0.0659  ,20.83*H   ,529.872 ,0.870   ,"HA","I" ,133],
+ ["I-135"  ,0.0639  ,6.58*H    ,1260.409,0.287   ,"HA","I" ,135],
+ ["Cs-134" ,0.0      ,2.0652*Y ,604.721 ,0.9762  ,"AM","Cs",134],
+ ["Cs-136" ,0.00066 ,13.16*D   ,818.5   ,0.997   ,"AM","Cs",136],
+ ["Cs-137" ,0.06221 ,30.08*Y   ,661.657 ,0.851   ,"AM","Cs",137],
+ ["Te-132" ,0.04276 ,3.204*D   ,228.16  ,0.880   ,"TE","Te",132],
+ ["Sb-127" ,0.00126 ,3.85*D    ,685.7   ,0.365   ,"TE","Sb",127],
+ ["Sr-89"  ,0.0473  ,50.563*D  ,908.96  ,0.000096,"BS","Sr",89 ],
+ ["Sr-90"  ,0.0573  ,28.91*Y   ,0       ,0       ,"BS","Sr",90 ],
+ ["Ba-140" ,0.06314 ,12.751*D  ,537.261 ,0.2439  ,"BS","Ba",140],
+ ["La-140" ,0.06315 ,1.67858*D ,1596.21 ,0.954   ,"LA","La",140],
+ ["Mo-99"  ,0.06132 ,65.924*H  ,739.50  ,0.122   ,"NM","Mo",99 ],
+ ["Ru-103" ,0.03103 ,39.247*D  ,497.085 ,0.910   ,"NM","Ru",103],
+ ["Ru-106" ,0.0041  ,371.8*D   ,621.9   ,0.099   ,"NM","Ru",106],
+ ["Zr-95"  ,0.06502 ,64.032*D  ,756.725 ,0.5438  ,"LA","Zr",95 ],
+ ["Nb-95"  ,0.06498 ,34.991*D  ,765.803 ,0.99808 ,"LA","Nb",95 ],
+ ["Ce-141" ,0.0586  ,32.51*D   ,145.44  ,0.484   ,"CE","Ce",141],
+ ["Ce-144" ,0.05474 ,284.91*D  ,133.515 ,0.1109  ,"CE","Ce",144],
+ ["Np-239" ,0.0     ,2.356*D   ,106.123 ,0.2534  ,"CE","Np",239],
+ ["I-129"  ,0.00706 ,1.57e7*Y  ,39.578  ,0.075   ,"HA","I" ,129],
+];
+const NUCI=Object.fromEntries(NUC.map((n,i)=>[n[0],i]));
+const GRP={
+ NG:{n:"희가스 Noble gases",el:"Xe, Kr",c:"--cyan",  v:5, esc:6.5e-8},
+ HA:{n:"할로겐 Halogens",   el:"I, Br", c:"--amber", v:4, esc:1.3e-8},
+ AM:{n:"알칼리금속 Alkali", el:"Cs, Rb",c:"--mag",   v:4, esc:1.3e-8},
+ TE:{n:"텔루륨군 Te group", el:"Te,Sb,Se",c:"--vio", v:3, esc:1.0e-9},
+ BS:{n:"바륨·스트론튬",     el:"Ba, Sr",c:"--ok",    v:2, esc:1.0e-11},
+ NM:{n:"귀금속 Noble metals",el:"Ru,Rh,Pd,Mo,Tc,Co",c:"--hz4",v:1,esc:1.6e-12},
+ LA:{n:"란타나이드",        el:"La,Zr,Nd,Eu,…",c:"--hz0", v:1, esc:1.6e-12},
+ CE:{n:"세륨군",            el:"Ce, Pu, Np",c:"--hz3", v:0, esc:1.6e-12},
+};
+/* NUREG-1465 Table 3.13 (PWR) / 3.12 (BWR) : 노심→격납건물 방출분율 */
+const ST={
+ PWR:{dur:[0.5,1.3,2.0,10.0], f:{NG:[.05,.95,0,0],HA:[.05,.35,.25,.10],AM:[.05,.25,.35,.10],
+      TE:[0,.05,.25,.005],BS:[0,.02,.10,0],NM:[0,.0025,.0025,0],CE:[0,.0005,.005,0],LA:[0,.0002,.005,0]}},
+ BWR:{dur:[0.5,1.5,3.0,10.0], f:{NG:[.05,.95,0,0],HA:[.05,.25,.30,.01],AM:[.05,.20,.35,.01],
+      TE:[0,.05,.25,.005],BS:[0,.02,.10,0],NM:[0,.0025,.0025,0],CE:[0,.0005,.005,0],LA:[0,.0002,.005,0]}},
+ DBA:{dur:[0.5,1.3,0,0],      f:{NG:[.05,.95,0,0],HA:[.05,.35,0,0],AM:[.05,.25,0,0],
+      TE:[0,.05,0,0],BS:[0,.02,0,0],NM:[0,.0025,0,0],CE:[0,.0005,0,0],LA:[0,.0002,0,0]}},
+};
+const PHASE=["Gap release","Early in-vessel","Ex-vessel","Late in-vessel"];
+/* 체르노빌 실측 (OECD/NEA 2002 Table 1) : 노심재고 PBq @3200MWt, 환경방출분율 % */
+const CHERN={"Xe-133":[6500,100],"I-131":[3200,55],"Cs-134":[180,30],"Cs-137":[280,30],
+ "Te-132":[2700,42],"Sr-89":[2300,5],"Sr-90":[200,5],"Ba-140":[4800,5],"Zr-95":[5600,3.5],
+ "Mo-99":[4800,3.5],"Ru-103":[4800,3.5],"Ru-106":[2100,3.5],"Ce-141":[5600,3.5],"Ce-144":[3300,3.5],"Np-239":[27000,3.5]};
+
+const ENG={
+/* ---------- 1. 핵분열률 ---------- */
+fissionRate:P=>3.12e16*P,              // DCD Table 11.1-1
+/* ---------- 2. 노심 재고 ---------- */
+inventory(P,nB,cycD,phi,xeBurn){
+  const F=ENG.fissionRate(P), out=[];
+  const ts=[]; for(let b=1;b<=nB;b++) ts.push(b*cycD*D);
+  for(const [nm,Y0,T,eg,ig,gr,el,A] of NUC){
+    const l=lam(T); let s=0; ts.forEach(t=>s+=1-Math.exp(-l*t)); s/=nB;
+    let a=Y0*F*s;
+    if(nm==="Xe-135"&&xeBurn){ const sig=2.6e-18; a*= l/(l+sig*phi); }
+    if(nm==="Cs-134") a=180e15*(P/3200);            // 포획 생성 → 체르노빌 스케일
+    if(nm==="Np-239") a=27000e15*(P/3200);          // U-238(n,γ) 사슬
+    const sp=l*NA/A;                                // 비방사능 Bq/g
+    out.push({nm,Y:Y0,T,eg,ig,gr,el,Amass:A,a,sat:s,mass:a/sp,sp});
+  }
+  return out;
+},
+/* ---------- 3. 붕괴열 (Way-Wigner) ---------- */
+decayHeat(t,T0){ t=Math.max(t,1e-3); return 0.066*(Math.pow(t,-0.2)-Math.pow(t+T0,-0.2)); },
+/* ---------- 4. 반응도 ---------- */
+rho:k=>(k-1)/k, kFromRho:r=>1/(1-r),
+period(rho,beta,Lam,lbar){
+  if(rho<=0) return Infinity;
+  if(rho>=beta) return Lam/(rho-beta);
+  return (beta-rho)/(lbar*rho);
+},
+/* 점동역학 1지연군 적분 */
+pkStep(n,C,rho,beta,Lam,lbar,dt){
+  const dn=((rho-beta)/Lam)*n + lbar*C;
+  const dC=(beta/Lam)*n - lbar*C;
+  const N=Math.max(1e-12,n+dn*dt), Cc=Math.max(0,C+dC*dt);
+  return [N,Cc];
+},
+/* ---------- 5. Xe-135 독작용 ---------- */
+xenon(phi,{gI=0.0639,gX=0.0022,sig=2.6e-18,SfSa=1.10/2.43}={}){
+  const lI=lam(6.58*H), lX=lam(9.14*H);
+  const NI=gI*phi/lI, NX=(gI+gX)*phi/(lX+sig*phi);
+  const rhoEq=-(gI+gX)*SfSa*(sig*phi/(lX+sig*phi));
+  return {lI,lX,NI,NX,rhoEq,phiStar:lX/sig,burnRatio:sig*phi/lX,
+    peakT:Math.log(lI/lX)/(lI-lX),
+    NXt:t=>NX*Math.exp(-lX*t)+lI*NI/(lI-lX)*(Math.exp(-lX*t)-Math.exp(-lI*t))};
+},
+/* ---------- 6. Zr 산화 / 수소 ---------- */
+H2_PER_ZR:0.044196,                     // 2*M(H2)/M(Zr)
+DH_STEAM:616.9,                         // kJ/mol-Zr (수증기 기준)
+zrMass(nRod,od,th,L,rho){const Ro=od/2,Ri=Ro-th;return Math.PI*(Ro*Ro-Ri*Ri)*L*rho*nRod/1000;},
+kpBJ(Tk){ return 33.3e6*Math.exp(-45500/(1.987*Tk)); },       // (mg/cm2)^2/s
+kpCP(Tk){ return 0.3622*Math.exp(-20100/Tk); },               // (kg/m2)^2/s
+/* 산화율 → H2 생성률 (유효 1차 근사, 폭주 문턱 포함) */
+oxRate(Tk,steamAvail,model){
+  if(Tk<900) return 0;
+  const r=model==="BJ" ? ENG.kpBJ(Tk)/ENG.kpBJ(1473) : ENG.kpCP(Tk)/ENG.kpCP(1473);
+  return r*steamAvail;                  // 1200℃ 기준 정규화
+},
+h2Volpct(mH2,Vc,Tk){
+  const nAir=Vc*101325/(8.314*Tk), nH2=mH2*1000/2.016;
+  return 100*nH2/(nAir+nH2);
+},
+/* ---------- 7. 선원항 누적분율 ---------- */
+cumFrac(gr,tH,type){
+  const S=ST[type], d=S.dur, f=S.f[gr]; let acc=0,t0=0;
+  for(let p=0;p<4;p++){
+    if(d[p]<=0) continue;
+    acc+=f[p]*clamp((tH-t0)/d[p],0,1); t0+=d[p];
+  }
+  return acc;
+},
+phaseAt(tH,type){
+  const d=ST[type].dur; let t0=0;
+  for(let p=0;p<4;p++){ if(d[p]<=0)continue; if(tH<t0+d[p])return p; t0+=d[p]; }
+  return 4;
+},
+/* ---------- 8. 대기확산 ---------- */
+sigma(x,cls){
+  x=Math.max(x,1);
+  const A={A:.22,B:.16,C:.11,D:.08,E:.06,F:.04}[cls];
+  const sy=A*x/Math.sqrt(1+1e-4*x);
+  let sz;
+  if(cls==="A")sz=.20*x; else if(cls==="B")sz=.12*x;
+  else if(cls==="C")sz=.08*x/Math.sqrt(1+2e-4*x);
+  else if(cls==="D")sz=.06*x/Math.sqrt(1+1.5e-3*x);
+  else if(cls==="E")sz=.03*x/(1+3e-4*x); else sz=.016*x/(1+3e-4*x);
+  return [sy,Math.max(sz,.5)];
+},
+chiQ(x,y,z,Hs,u,cls,lamr,Lw,vd){
+  if(x<=0) return 0;
+  const [sy,sz]=ENG.sigma(x,cls);
+  const base=1/(2*Math.PI*u*sy*sz);
+  const lat=Math.exp(-y*y/(2*sy*sy));
+  const ver=Math.exp(-Math.pow(z-Hs,2)/(2*sz*sz))+Math.exp(-Math.pow(z+Hs,2)/(2*sz*sz));
+  const tt=x/u;
+  const dep=Math.exp(-(lamr+Lw)*tt)*Math.exp(-vd*tt/Math.max(sz,10));
+  return base*lat*ver*dep;
+},
+vSettle(dpUm,rhoP){
+  const dp=dpUm*1e-6, mu=1.81e-5, mfp=0.066e-6;
+  const Cc=1+(2*mfp/dp)*(1.257+0.4*Math.exp(-1.1*dp/(2*mfp)));
+  return rhoP*9.81*dp*dp*Cc/(18*mu);
+},
+/* ---------- 9. 계측 ---------- */
+mda(B,eps,Pg,eta,V,tc){ return (2.71+4.65*Math.sqrt(B))/(eps*Pg*eta*V*tc); },
+/* 검출기 에너지 분해능 FWHM(keV) */
+fwhm(E,det){
+  if(det==="HPGe")   return Math.sqrt(1.0+0.0020*E)*1.0+0.5;
+  if(det==="NaI")    return 0.070*Math.pow(E/662,-0.5)*E;
+  if(det==="LaBr3")  return 0.028*Math.pow(E/662,-0.5)*E;
+  if(det==="CZT")    return 0.015*Math.pow(E/662,-0.5)*E;
+  return 0.25*E;                       // 플라스틱 섬광
+},
+/* 감마 상호작용 (Ge 근사, cm^-1) */
+mu(E,mat){
+  const Z={Ge:32,NaI:50,Si:14,Tissue:7.4,Air:7.6}[mat]||32;
+  const rho={Ge:5.32,NaI:3.67,Si:2.33,Tissue:1.0,Air:0.0012}[mat]||5.32;
+  const pe=  4.0e-3*Math.pow(Z,4.2)/Math.pow(E,3.05)*rho/50;
+  const co=  0.0785*Z/ (1+E/511) *rho/50;
+  const pp=  E>1022 ? 1.2e-5*Z*Z*Math.log(E/511)*rho/50 : 0;
+  return {pe,co,pp,tot:pe+co+pp};
+},
+/* 기체 검출기 6영역 곡선 */
+gasRegion(V){
+  if(V<50) return {r:0,n:"재결합 Recombination"};
+  if(V<300) return {r:1,n:"전리함 Ionization chamber"};
+  if(V<700) return {r:2,n:"비례계수관 Proportional"};
+  if(V<900) return {r:3,n:"제한비례 Limited proportional"};
+  if(V<1400) return {r:4,n:"GM 영역 Geiger-Müller"};
+  return {r:5,n:"연속방전 Continuous discharge"};
+},
+gasGain(V,gasP){
+  if(V<50) return 0.0002*V*V/2500;
+  if(V<300) return 1.0;
+  if(V<700) return Math.pow(10,(V-300)/130)/Math.max(gasP,.2);
+  if(V<900) return Math.pow(10,(700-300)/130)*Math.pow(10,(V-700)/280);
+  if(V<1400) return 3e8;
+  return 3e8*Math.exp((V-1400)/60);
+},
+/* 자기장 내 하전입자 반경 (β, 상대론) */
+gyro(E_keV,B,q,m_amu){
+  const m0=m_amu*931494.1;                   // keV
+  const p=Math.sqrt(E_keV*E_keV+2*E_keV*m0); // keV/c
+  return p*1e3/(299.792458*q*Math.max(B,1e-6))/1e6; // m
+},
+/* CSDA 근사 비정 (β, mm in tissue) */
+betaRange(E_MeV){ return E_MeV<0.01?0: (E_MeV<2.5? (0.412*Math.pow(E_MeV,1.265-0.0954*Math.log(E_MeV))) : (0.530*E_MeV-0.106))*10; },
+};
+
+/* ==========================================================================
+   STATE  —  전역 상태. 모든 탭이 이 하나를 읽는다.
+   ========================================================================== */
+const S={
+  // 플랜트
+  type:"PWR", P:4063, nB:3, cycD:480, phi:6.32e13, T0op:1.5*Y, xeBurn:true,
+  Vcont:80000, Tcont:350,
+  // Zr
+  nRod:56876, od:0.95, th:0.057, Lact:381, rhoZr:6.55,
+  // 반응도
+  keff:1.0, beta:0.0065, Lam:2e-5, lbar:0.0767, FTC:-3.0, MTC:-30,
+  // 사고
+  t:0,                     // 사고 개시 후 초
+  playing:false, spd:60,
+  scenario:"SBO",
+  gapStart:1800,           // 노심노출→gap release 개시
+  waterMass:80000, oxModel:"CP", steamAvail:1.0, oxLimit:0.65, refloodAt:-1, reflooded:false, coolOK:0,
+  // 격납건물 전달
+  DFspray:100, DFpool:1, DFfilter:1, bypass:0.001, leakRate:0.5, // %/day
+  parOn:true, igniterOn:false,
+  // 확산
+  windU:3, stab:"D", Hstack:60, rain:0, vd:5e-3, dist:5000, bearing:0,
+  // 계측
+  det:"HPGe", cnts:1e5, live:1000, sampV:1000, bkg:25, eps:0.20, __age:2,
+  // 검출기물리
+  gasV:800, gasP:1.0, radType:"gamma", radE:662, target:"Ge",
+  magB:0, shaping:2.0, gain:100, biasHV:2000, noise:1.0,
+  // UI
+  tab:"overview", lvl:2, ledger:false, unitSI:true,
+  log:[],
+};
+let INV=null, HIST=[];   // 시계열 기록
+
+/* ==========================================================================
+   TOOLTIP  —  3단계 설명 (초급/중급/전문가)
+   ========================================================================== */
+const TIP={
+ rho:["반응도","원자로가 임계에서 얼마나 벗어났는지 나타내는 숫자입니다. 0이면 딱 균형, 양수면 출력이 올라가고 음수면 내려갑니다.",
+      "ρ=(k_eff−1)/k_eff. 단위는 무차원이며 pcm(10⁻⁵), %Δk/k, 달러($=ρ/β_eff)를 병용합니다.",
+      "ρ≥β_eff이면 즉발임계. 주기가 Λ/(ρ−β)로 붕괴하여 ms 단위가 됩니다. β_eff는 연소에 따라 Pu-239 핵분열 기여가 커지며 0.0065→0.005 수준으로 감소하므로 EOC에서 동일 pcm이 더 위험합니다."],
+ beta:["지연중성자분율","핵분열 직후가 아니라 몇 초 뒤에 나오는 중성자의 비율입니다. 이 아주 작은 비율 덕분에 원자로를 손으로 제어할 수 있습니다.",
+      "β≈0.0065(U-235), 0.0021(Pu-239). 지연중성자가 유효 중성자 수명을 10⁻⁵ s에서 ~0.1 s로 늘려줍니다.",
+      "β_eff는 지연중성자의 공간·에너지 가중치를 반영한 값으로 β와 다릅니다. 반응도를 $ 단위로 정규화하는 기준입니다."],
+ xe:["제논-135 독작용","핵분열 부산물 중 중성자를 가장 잘 먹는 물질입니다. 원자로를 세우면 오히려 늘어나서 몇 시간 동안 재가동을 막습니다.",
+      "σ_a≈2.6×10⁶ b. 평형 반응도 가치 약 −2,650 pcm. 정지 후 약 11시간에 피크(iodine pit).",
+      "노심 재고는 A=YḞ·λ/(λ+σφ). φ=6.32e13에서 σφ/λ=7.8이므로 포화식은 8.8배 과대평가합니다. 정지 후 재축적은 ¹³⁵I(6.58 h) 붕괴 공급 때문입니다."],
+ decayheat:["붕괴열","원자로를 껐어도 방사성 물질이 계속 붕괴하며 열을 냅니다. 정지 30분 뒤에도 대형 보일러 수십 대 분량입니다.",
+      "Way-Wigner: P/P₀≈0.066[t⁻⁰·²−(t+T₀)⁻⁰·²]. 4,063 MWt에서 30분 후 약 52 MW.",
+      "ANS-5.1 표준은 핵종군별 적분으로 더 정확합니다. 액티나이드(²³⁹U/²³⁹Np) 기여와 중성자 포획 보정(G factor)이 추가됩니다."],
+ zrox:["지르코늄 산화","연료를 감싼 금속(지르코늄)이 뜨거운 수증기와 만나면 타면서 수소를 만듭니다. 이 반응 자체가 열을 내서 더 뜨거워지는 악순환이 생깁니다.",
+      "Zr+2H₂O→ZrO₂+2H₂. Zr 1 kg당 H₂ 44.2 g, 발열 약 6.76 MJ/kg. 1,200 ℃ 부근에서 산화 발열이 붕괴열을 압도합니다.",
+      "포물선 속도론 w²=K_p(T)t. Baker-Just(Q=190.4 kJ/mol, Appendix K)는 1,204 ℃에서 최대 30% 과대예측, Cathcart-Pawel(Q=167.1 kJ/mol)은 best-estimate."],
+ dh190:["반응열 vs 활성화에너지","자주 혼동되는 두 값입니다. 하나는 '얼마나 뜨거워지는가', 다른 하나는 '얼마나 빨리 타는가'입니다.",
+      "반응 엔탈피 ≈ −617 kJ/mol-Zr(수증기 기준). Baker-Just 활성화에너지 45,500 cal/mol = 190.4 kJ/mol.",
+      "이 둘을 혼동하면 노심 화학열을 3.2배 과소평가하여 온도폭주 시각을 비보수적으로 지연 예측합니다(보고서 정정항목 C1)."],
+ esc:["탈출률상수","연료 안에 갇힌 방사성 물질이 냉각수로 새어 나오는 속도입니다. 물질마다 4만 배까지 차이납니다.",
+      "APR1400 DCD 설계기준: Xe·Kr 6.5e-8 > I·Br·Rb·Cs 1.3e-8 > Mo 2.0e-9 > Te 1.0e-9 > Sr·Ba 1.0e-11 > 난융성 1.6e-12 s⁻¹.",
+      "이 서열은 중대사고 방출분율(1.0 : 0.75 : 0.005)과 체르노빌 실측(100% : 55% : 3.5%)에서 동일하게 재현됩니다. 휘발성은 사고 특유 현상이 아니라 연료 격자 내 이동성의 물성입니다."],
+ srcterm:["선원항","사고 때 '어떤 물질이, 언제, 얼마나' 밖으로 나오는지를 뜻합니다.",
+      "노심→격납건물 분율(NUREG-1465)과 격납건물→환경 분율은 반드시 구별해야 합니다.",
+      "Q_env = I₀·(dF/dt)·T_RCS·T_cont·e^(−λt) + Q_bypass. 실제 환경 방출을 지배하는 것은 연료 휘발성이 아니라 전달·보유항입니다."],
+ chiq:["확산인자 χ/Q","바람이 방사성 구름을 얼마나 희석시키는지 나타냅니다. 날씨만 바뀌어도 농도가 수백 배 달라집니다.",
+      "χ/Q=1/(πu σ_y σ_z)·exp(−H²/2σ_z²). 단위 s/m³. 방출률(Bq/s)을 곱하면 농도(Bq/m³).",
+      "30 km에서 F등급은 A등급의 약 687배. 안정도·풍속·방출고도의 불확실성이 source term 불확실성을 압도하는 경우가 많습니다."],
+ nobleWhy:["왜 제논·크립톤인가","희가스는 어떤 필터·물·스프레이에도 걸리지 않습니다. 그래서 '사고가 났다'는 신호가 반드시 남습니다.",
+      "spray/pool scrubbing/HEPA/charcoal/건습침적 모두 희가스를 제거하지 못합니다(v_d≈0). 반면 I·Cs는 제거됩니다.",
+      "비대칭성이 핵심입니다. I·Cs 신호의 부재는 '사고 없음'이 아니라 '완화설비 작동 중'일 수 있습니다. 따라서 희가스를 1차 alarm, I·Cs를 방호조치 판단에 사용합니다."],
+ clock:["동위원소 시계","같은 원소인데 반감기가 다른 두 종류의 비율을 보면 '언제 나왔는지'를 알 수 있습니다.",
+      "R(t)=R₀·exp[−(λ_a−λ_b)t]. 유효 반감기 = ln2/(λ_a−λ_b). ¹³⁵Xe/¹³³Xe=9.855 h, ¹³⁵I/¹³¹I=6.813 h, ¹³³I/¹³¹I=23.36 h.",
+      "¹³²I/¹³¹I는 ¹³²Te(3.204 d)가 계속 공급하므로 단순 지수식이 무효이며 Bateman이 필요합니다. ¹³⁵Xe는 노내 중성자 소멸의 영향을 받아 정지시각 모델링이 필수입니다."],
+ fwhm:["에너지 분해능","검출기가 두 개의 가까운 감마선을 구별할 수 있는 능력입니다. 좋을수록 봉우리가 뾰족합니다.",
+      "HPGe FWHM ≈ 1.8–2.0 keV @1332 keV, NaI(Tl) ≈ 7%(≈46 keV @662 keV).",
+      "FWHM² = 2.355²(F·ε·E) + 전자잡음² + 전하수집². Ge의 Fano factor F≈0.06–0.13, ε=2.96 eV/e-h가 우수한 분해능의 물리적 근거입니다."],
+ gasregion:["기체검출기 6영역","같은 검출기라도 걸어주는 전압에 따라 완전히 다른 장치가 됩니다.",
+      "재결합 → 전리함 → 비례계수관 → 제한비례 → GM → 연속방전. 각 영역의 기체증배(gas gain)가 다릅니다.",
+      "비례영역 M=exp(∫α dx) (Townsend). GM 영역은 M≈10⁸로 포화되어 에너지 정보를 잃고 계수만 남습니다. 사장시간(dead time) 보정이 필수가 됩니다."],
+ shaping:["성형시간","검출기 신호를 얼마나 '길게 다듬을지' 정하는 값입니다. 너무 짧으면 잡음, 너무 길면 신호가 겹칩니다.",
+      "짧으면 직렬잡음(전압잡음)↑, 길면 병렬잡음(누설전류)↑ + pile-up↑. 최적 τ에서 ENC 최소.",
+      "ENC² = a·C²/τ + b·τ + c(1/f). 고계수율에서는 pile-up 때문에 최적 τ보다 짧게 설정해 throughput을 확보하는 trade-off가 발생합니다."],
+ mda:["최소검출가능농도","'없다'고 말할 수 있는 한계선입니다. 검출기 성능만이 아니라 얼마나 많이·오래 모았는지가 결정합니다.",
+      "MDA=(2.71+4.65√B)/(ε·P_γ·η·V·t_c). 채취량 10배 = MDA 10배 개선.",
+      "MDA는 검출기 고유상수가 아니라 측정시스템 특성입니다. ⁸⁵Kr은 P_γ=0.434%로 ¹³¹I 대비 188배 열위 → 감마분광 자체가 부적합, β 계수/LSC로 전환해야 합니다."],
+ recrit:["재임계","녹아내린 제어봉이 먼저 사라진 뒤 붕산 없는 물이 들어오면 다시 핵분열이 시작될 수 있습니다.",
+      "주로 BWR 현안입니다. PWR ECCS는 붕산수를 주입합니다. B₄C-SS 공정은 약 1,250 ℃, 연료보다 먼저 녹습니다.",
+      "PNL 보수적 한계해석과 EU SARA는 용기 파손 압력펄스보다 '준정상 출력' 형성이 주 결과라고 결론지었습니다. TWODANT 연구는 제어재 거의 100% 상실 시에만 재임계가 가능하다고 보고했습니다(보고서 정정항목 C2)."],
+ h2limit:["수소 10% 규제","수소가 공기 중 10%를 넘으면 폭연이 폭굉으로 바뀔 수 있습니다.",
+      "10 CFR 50.44(c)(2): 100% 피복재-냉각재 반응 상당 수소가 균일분포 시 10 vol% 미만 유지 또는 불활성 분위기.",
+      "LFL≈4 vol%. DDT는 통상 10 vol% 이상 + 장애물 존재 시. Shapiro 삼각도에서 수증기 불활성화(>55 vol% steam) 영역도 함께 봐야 합니다."],
+};
+function tipHTML(k){
+  const t=TIP[k]; if(!t) return null;
+  const L=S.lvl, names=["","초급","중급","전문가"];
+  let h=`<span class="lv">${t[0]} · ${names[L]}</span>${t[L]}`;
+  if(L===2) h+=`<div class="adv">▸ 전문가 보기로 바꾸면 정량식이 표시됩니다</div>`;
+  if(L===3&&t[2]!==t[3]) h+=`<div class="adv">▸ 중급 요약: ${t[2]}</div>`;
+  return h;
+}
+const tipEl=document.getElementById('tip');
+document.addEventListener('mouseover',e=>{
+  const el=e.target.closest('[data-tip]'); if(!el) return;
+  const h=tipHTML(el.dataset.tip)||`<span class="lv">설명</span>${el.dataset.tip}`;
+  tipEl.innerHTML=h; tipEl.classList.add('show'); moveTip(e);
+});
+document.addEventListener('mousemove',e=>{ if(tipEl.classList.contains('show')) moveTip(e); });
+document.addEventListener('mouseout',e=>{ if(e.target.closest('[data-tip]')) tipEl.classList.remove('show'); });
+function moveTip(e){
+  const r=tipEl.getBoundingClientRect();
+  let x=e.clientX+16, y=e.clientY+16;
+  if(x+r.width>innerWidth-10) x=e.clientX-r.width-14;
+  if(y+r.height>innerHeight-10) y=e.clientY-r.height-14;
+  tipEl.style.left=Math.max(6,x)+'px'; tipEl.style.top=Math.max(6,y)+'px';
+}
+
+/* ==========================================================================
+   CHART UTILITIES  —  의존성 없는 캔버스 플로터
+   ========================================================================== */
+function cvar(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim()||n; }
+function fit(cv,h){
+  const dpr=devicePixelRatio||1, w=cv.clientWidth||600;
+  cv.height=h*dpr; cv.width=w*dpr; cv.style.height=h+'px';
+  const c=cv.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0);
+  c.clearRect(0,0,w,h); return {c,w,h};
+}
+class Plot{
+  constructor(cv,h,o={}){
+    const f=fit(cv,h); this.c=f.c; this.W=f.w; this.H=f.h; this.cv=cv;
+    this.m=Object.assign({l:52,r:14,t:14,b:30},o.m||{});
+    this.xlog=!!o.xlog; this.ylog=!!o.ylog;
+    this.x0=o.x0??0; this.x1=o.x1??1; this.y0=o.y0??0; this.y1=o.y1??1;
+    this.pw=this.W-this.m.l-this.m.r; this.ph=this.H-this.m.t-this.m.b;
+    this.pts=[];
+  }
+  px(x){ const a=this.xlog?Math.log10(Math.max(x,1e-30)):x,
+    b=this.xlog?Math.log10(Math.max(this.x0,1e-30)):this.x0,
+    d=this.xlog?Math.log10(Math.max(this.x1,1e-30)):this.x1;
+    return this.m.l+(a-b)/(d-b)*this.pw; }
+  py(y){ const a=this.ylog?Math.log10(Math.max(y,1e-30)):y,
+    b=this.ylog?Math.log10(Math.max(this.y0,1e-30)):this.y0,
+    d=this.ylog?Math.log10(Math.max(this.y1,1e-30)):this.y1;
+    return this.m.t+this.ph-(a-b)/(d-b)*this.ph; }
+  grid(nx=6,ny=5,fx=null,fy=null){
+    const c=this.c; c.save();
+    c.strokeStyle=cvar('--rule'); c.lineWidth=1; c.font='9px '+cvar('--mono');
+    c.fillStyle=cvar('--tx3');
+    for(let i=0;i<=nx;i++){
+      let v;
+      if(this.xlog){ const b=Math.log10(this.x0),d=Math.log10(this.x1); v=Math.pow(10,b+(d-b)*i/nx); }
+      else v=this.x0+(this.x1-this.x0)*i/nx;
+      const X=this.px(v);
+      c.globalAlpha=.5; c.beginPath(); c.moveTo(X,this.m.t); c.lineTo(X,this.m.t+this.ph); c.stroke();
+      c.globalAlpha=1; c.textAlign='center';
+      c.fillText(fx?fx(v):fmtN(v),X,this.m.t+this.ph+13);
+    }
+    for(let i=0;i<=ny;i++){
+      let v;
+      if(this.ylog){ const b=Math.log10(this.y0),d=Math.log10(this.y1); v=Math.pow(10,b+(d-b)*i/ny); }
+      else v=this.y0+(this.y1-this.y0)*i/ny;
+      const Yy=this.py(v);
+      c.globalAlpha=.5; c.beginPath(); c.moveTo(this.m.l,Yy); c.lineTo(this.m.l+this.pw,Yy); c.stroke();
+      c.globalAlpha=1; c.textAlign='right';
+      c.fillText(fy?fy(v):fmtN(v),this.m.l-5,Yy+3);
+    }
+    c.strokeStyle=cvar('--rule2'); c.strokeRect(this.m.l,this.m.t,this.pw,this.ph);
+    c.restore(); return this;
+  }
+  line(pts,col,w=1.8,dash=null,fill=false){
+    const c=this.c; c.save(); c.beginPath();
+    c.strokeStyle=cvar(col); c.lineWidth=w; if(dash)c.setLineDash(dash);
+    c.rect(this.m.l,this.m.t,this.pw,this.ph); c.clip(); c.beginPath();
+    pts.forEach((p,i)=>{ const X=this.px(p[0]),Yy=this.py(p[1]); i?c.lineTo(X,Yy):c.moveTo(X,Yy); });
+    c.stroke();
+    if(fill){ c.lineTo(this.px(pts[pts.length-1][0]),this.py(this.y0)); c.lineTo(this.px(pts[0][0]),this.py(this.y0)); c.closePath();
+      c.globalAlpha=.12; c.fillStyle=cvar(col); c.fill(); }
+    c.restore(); return this;
+  }
+  bars(pts,col,bw=null){
+    const c=this.c; c.save(); c.fillStyle=cvar(col);
+    c.rect(this.m.l,this.m.t,this.pw,this.ph); c.clip();
+    const w=bw||Math.max(2,this.pw/pts.length*0.7);
+    pts.forEach(p=>{ const X=this.px(p[0]),Yy=this.py(p[1]),Y0=this.py(this.y0);
+      c.fillRect(X-w/2,Math.min(Yy,Y0),w,Math.abs(Y0-Yy)); });
+    c.restore(); return this;
+  }
+  vline(x,col,label,dash=[4,3]){
+    const c=this.c; c.save(); c.strokeStyle=cvar(col); c.setLineDash(dash); c.lineWidth=1.3;
+    const X=this.px(x); if(X<this.m.l||X>this.m.l+this.pw){c.restore();return this;}
+    c.beginPath(); c.moveTo(X,this.m.t); c.lineTo(X,this.m.t+this.ph); c.stroke();
+    if(label){ c.setLineDash([]); c.fillStyle=cvar(col); c.font='9px '+cvar('--mono');
+      c.textAlign='left'; c.fillText(label,X+3,this.m.t+10); }
+    c.restore(); return this;
+  }
+  hline(y,col,label){
+    const c=this.c; c.save(); c.strokeStyle=cvar(col); c.setLineDash([4,3]); c.lineWidth=1.2;
+    const Yy=this.py(y); c.beginPath(); c.moveTo(this.m.l,Yy); c.lineTo(this.m.l+this.pw,Yy); c.stroke();
+    if(label){ c.setLineDash([]); c.fillStyle=cvar(col); c.font='9px '+cvar('--mono');
+      c.textAlign='right'; c.fillText(label,this.m.l+this.pw-3,Yy-3); }
+    c.restore(); return this;
+  }
+  dot(x,y,col,r=3.5){ const c=this.c; c.save(); c.fillStyle=cvar(col);
+    c.beginPath(); c.arc(this.px(x),this.py(y),r,0,7); c.fill();
+    c.strokeStyle=cvar('--ink'); c.lineWidth=1.4; c.stroke(); c.restore(); return this; }
+  label(x,y,txt,col='--tx3',align='left',size=9){
+    const c=this.c; c.save(); c.fillStyle=cvar(col); c.font=size+'px '+cvar('--mono');
+    c.textAlign=align; c.fillText(txt,x,y); c.restore(); return this; }
+  axis(xl,yl){
+    const c=this.c; c.save(); c.fillStyle=cvar('--tx3'); c.font='9.5px '+cvar('--mono');
+    c.textAlign='center'; if(xl) c.fillText(xl,this.m.l+this.pw/2,this.H-3);
+    if(yl){ c.translate(11,this.m.t+this.ph/2); c.rotate(-Math.PI/2); c.fillText(yl,0,0); }
+    c.restore(); return this; }
+}
+function fmtN(v){
+  if(v===0) return '0';
+  const a=Math.abs(v);
+  if(a>=1e5||a<1e-3) return v.toExponential(0).replace('e+','e');
+  if(a>=100) return v.toFixed(0);
+  if(a>=10) return v.toFixed(1);
+  if(a>=1) return v.toFixed(2);
+  return v.toFixed(3);
+}
+function sci(v,d=2){
+  if(v===0) return '0';
+  const e=Math.floor(Math.log10(Math.abs(v))), m=v/Math.pow(10,e);
+  return m.toFixed(d)+'×10'+sup(e);
+}
+function sup(n){ const m={'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'};
+  return String(n).split('').map(c=>m[c]||c).join(''); }
+function fmtT(s){
+  if(s<60) return s.toFixed(0)+' s';
+  if(s<3600) return (s/60).toFixed(1)+' min';
+  if(s<86400) return (s/3600).toFixed(2)+' h';
+  return (s/86400).toFixed(2)+' d';
+}
+function fmtBq(a){
+  if(a>=1e18) return (a/1e18).toFixed(2)+' EBq';
+  if(a>=1e15) return (a/1e15).toFixed(1)+' PBq';
+  if(a>=1e12) return (a/1e12).toFixed(1)+' TBq';
+  if(a>=1e9)  return (a/1e9).toFixed(1)+' GBq';
+  if(a>=1e6)  return (a/1e6).toFixed(1)+' MBq';
+  if(a>=1e3)  return (a/1e3).toFixed(1)+' kBq';
+  return a.toFixed(1)+' Bq';
+}
+function fmtM(g){
+  if(g>=1e6) return (g/1e6).toFixed(2)+' t';
+  if(g>=1e3) return (g/1e3).toFixed(2)+' kg';
+  if(g>=1)   return g.toFixed(1)+' g';
+  return (g*1000).toFixed(1)+' mg';
+}
+function toast(m){ const t=document.getElementById('toast'); t.textContent=m; t.classList.add('show');
+  clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),1900); }
+
+/* ==========================================================================
+   ACCIDENT TRAJECTORY  —  0 ~ 14 h 를 dt=5 s 로 적분해 캐시
+   결합: 붕괴열 → 수위 → 노심온도 → Zr산화 → H₂ + 연료손상 → 선원항
+   ========================================================================== */
+const TEND=14*3600, DT=5;
+function simulate(){
+  const N=Math.floor(TEND/DT)+1;
+  const hfg=1.5e6, cpCore=4.5e7;         // J/K (UO2 103t·300 + Zr 23t·400, 개략)
+  const Arad=70, emis=0.6, Tsink=1000;   // 유효 복사면적·방사율·주변 구조물 온도
+  const mZr=ENG.zrMass(S.nRod,S.od,S.th,S.Lact,S.rhoZr);   // kg
+  let mw=S.waterMass, T=580, alpha=0, mH2=0, dmg=0, gapT=-1, uncov=0;
+  let steamStarve=0, steamPool=0;
+  const C_PAR=9.0e-6;                    // 포물선 산화 계수 (1200℃·1h → α≈0.30)
+  const H2O_PER_ZR=2*18.015/91.224;       // kg H2O per kg Zr = 0.3949
+  HIST=new Array(N);
+  for(let i=0;i<N;i++){
+    const t=i*DT;
+    const Pd=ENG.decayHeat(t+1,S.T0op)*S.P*1e6;            // W
+    // --- 재침수 ---
+    let reflood=false;
+    if(S.refloodAt>0 && t>=S.refloodAt && t<S.refloodAt+900){ reflood=true; mw=Math.min(S.waterMass,mw+S.waterMass*DT/900); }
+    // --- 비등증발 (열제거계통이 살아 있으면 증발하지 않는다) ---
+    const removed=clamp(S.coolOK||0,0,1);
+    let boiled=0;
+    if(!reflood){
+      const need=Pd*(1-removed)*DT/hfg;
+      boiled=Math.min(mw,need); mw-=boiled;
+      // 건조 후에도 하부헤드 잔류수·부분 주입이 수증기를 계속 공급한다
+      if(boiled<need) boiled+=(need-boiled)*clamp(S.steamAvail,0,1)*0.5;
+    } else boiled=Pd*DT/hfg*1.6;                       // 재침수 급냉 → 수증기 폭증
+    steamPool=(steamPool+boiled)*Math.exp(-DT/300);    // 미소비 수증기는 배출
+    uncov=1-clamp(mw/S.waterMass,0,1);                     // 노출분율(0~1)
+    // --- 노심온도 ---
+    let qOx=0, dAlpha=0;
+    if(uncov>0.02){
+      const steam = reflood?1.0 : clamp(S.steamAvail*(mw>0?1:0.20),0,1);
+      const r=ENG.oxRate(T,steam,S.oxModel);               // 1200℃ 기준 정규화 속도
+      // 포물선 속도론: ZrO2 층이 두꺼워질수록 산소 확산이 느려진다 (자기제한)
+      const block=Math.max(0,1-alpha/clamp(S.oxLimit,0.05,1));   // 용융물 재배치·유로 차단
+      dAlpha = C_PAR*r*DT/Math.max(alpha,0.02)*block;
+      if(reflood) dAlpha*=3.0;                             // 재침수 → 산화막 균열, 2차 pulse
+      // 수증기 공급 한계
+      const dmMaxSteam = steamPool/H2O_PER_ZR/mZr;
+      dAlpha=Math.min(dAlpha, 1-alpha, Math.max(dmMaxSteam,0));
+      steamStarve = dAlpha>=dmMaxSteam*0.98 && dmMaxSteam<0.5 ? 1:0;
+      alpha+=dAlpha;
+      const dm=dAlpha*mZr;
+      steamPool=Math.max(0,steamPool-dm*H2O_PER_ZR);
+      qOx = dm/0.091224*ENG.DH_STEAM*1000/DT;              // W  (mol 환산 → kJ → J)
+      mH2+= dm*ENG.H2_PER_ZR;
+      const qLoss = T>Tsink ? 5.67e-8*emis*Arad*(Math.pow(T,4)-Math.pow(Tsink,4)) : 0;
+      const dT=(Pd*uncov*0.75*(1-removed)+qOx-qLoss)/cpCore*DT;
+      T=clamp(T+dT, 580, 3200);
+      if(reflood) T=Math.max(600,T-DT*1.8);
+    } else { T=Math.max(580,T-DT*0.4); }
+    // --- 연료손상 ---
+    const dmgT = T<1000?0 : clamp((T-1000)/1500,0,1);
+    dmg=Math.max(dmg,dmgT);
+    if(gapT<0 && T>1000) gapT=t;
+    HIST[i]={t,Pd,mw,uncov,T,alpha,mH2,dmg,gapT,reflood,steamStarve,qOx,mZr};
+  }
+  S.gapStart = HIST.find(h=>h.gapT>=0)?.gapT ?? -1;
+  return HIST;
+}
+function stateAt(t){ const i=clamp(Math.round(t/DT),0,HIST.length-1); return HIST[i]; }
+function tSinceGap(t){ return S.gapStart<0?-1:(t-S.gapStart)/3600; }
+
+/* ---------- 격납건물/환경 전달 ---------- */
+function transferDF(gr){
+  if(gr==="NG") return 1;                                 // 희가스는 제거되지 않는다
+  let df=1;
+  if(S.DFspray>1) df*=S.DFspray;
+  if(S.DFpool>1)  df*=S.DFpool;
+  if(S.DFfilter>1)df*=S.DFfilter;
+  const eff=1/df + S.bypass;                              // bypass가 유효 DF 상한을 만든다
+  return 1/eff;
+}
+function envSource(t){
+  const tg=tSinceGap(t); const out={};
+  if(tg<0){ Object.keys(GRP).forEach(g=>out[g]={core:0,cont:0,env:0}); return out; }
+  const leakFrac = 1-Math.exp(-(S.leakRate/100/86400)*Math.max(tg*3600,0));
+  Object.keys(GRP).forEach(g=>{
+    const core=ENG.cumFrac(g,tg,S.type);
+    const cont=core;
+    const env = cont*(1/transferDF(g))*(g==="NG"?Math.min(1,leakFrac*3+0.002):leakFrac);
+    out[g]={core,cont,env};
+  });
+  return out;
+}
+
+/* ==========================================================================
+   CAUSAL CHAIN RIBBON (signature)
+   ========================================================================== */
+const CHAIN=[
+ {id:"reactivity",n:"반응도",tab:"reactivity"},
+ {id:"decay",     n:"붕괴열", tab:"meltdown"},
+ {id:"level",     n:"노심수위",tab:"meltdown"},
+ {id:"temp",      n:"연료온도",tab:"meltdown"},
+ {id:"h2",        n:"Zr산화·H₂",tab:"hydrogen"},
+ {id:"damage",    n:"연료손상",tab:"sourceterm"},
+ {id:"src",       n:"선원항", tab:"sourceterm"},
+ {id:"disp",      n:"대기확산",tab:"dispersion"},
+ {id:"det",       n:"검출신호",tab:"spectrum"},
+];
+function buildChain(){
+  const el=document.getElementById('chain');
+  el.innerHTML=CHAIN.map((c,i)=>`<div class="cnode" tabindex="0" data-tab="${c.tab}" data-cid="${c.id}">
+    <div class="cn-i">${String(i+1).padStart(2,'0')}</div>
+    <div class="cn-t">${c.n}</div><div class="cn-v" id="cv-${c.id}">—</div></div>`).join('');
+  el.querySelectorAll('.cnode').forEach(n=>{
+    n.onclick=()=>go(n.dataset.tab);
+    n.onkeydown=e=>{if(e.key==='Enter')go(n.dataset.tab);};
+  });
+}
+function updChain(){
+  const h=stateAt(S.t), es=envSource(S.t);
+  const set=(id,v,cls)=>{ const e=document.getElementById('cv-'+id); if(!e)return; e.textContent=v;
+    const p=e.closest('.cnode'); p.className='cnode'+(cls?' '+cls:''); };
+  const rho=ENG.rho(S.keff)*1e5;
+  set('reactivity',rho.toFixed(0)+' pcm', Math.abs(rho)<1?'':(rho>=S.beta*1e5?'alarm':(rho>0?'hot':'act')));
+  set('decay',(h.Pd/1e6).toFixed(1)+' MW','act');
+  set('level',(100*(1-h.uncov)).toFixed(0)+' %', h.uncov>0.5?'alarm':h.uncov>0.05?'hot':'act');
+  set('temp',(h.T-273).toFixed(0)+' ℃', h.T>1473?'alarm':h.T>1273?'hot':'act');
+  const vp=ENG.h2Volpct(h.mH2,S.Vcont,S.Tcont);
+  set('h2',h.mH2.toFixed(0)+' kg / '+vp.toFixed(1)+'%', vp>10?'alarm':vp>4?'hot':(h.mH2>1?'act':''));
+  set('damage',(h.dmg*100).toFixed(0)+' %', h.dmg>0.5?'alarm':h.dmg>0.05?'hot':(h.dmg>0?'act':''));
+  set('src',(es.NG.core*100).toFixed(0)+'% NG / '+(es.HA.core*100).toFixed(0)+'% I',
+      es.HA.core>0.4?'alarm':es.NG.core>0.1?'hot':(es.NG.core>0?'act':''));
+  const q=totalRelease(S.t), cq=ENG.chiQ(S.dist,0,0,S.Hstack,S.windU,S.stab,0,S.rain*1e-4,S.vd);
+  set('disp',sci(cq,1)+' s/m³', q>0?'act':'');
+  const conc=q*cq;
+  set('det',conc>0?fmtBq(conc)+'/m³':'배경', conc>1e3?'alarm':conc>1?'hot':(conc>0?'act':''));
+}
+function totalRelease(t){  // Bq/s, I-131 등가 아님 — 총 활동도 방출률
+  if(!INV) return 0;
+  const tg=tSinceGap(t); if(tg<0) return 0;
+  const e0=envSource(t), e1=envSource(t+60); let q=0;
+  INV.forEach(n=>{ const g=n.gr; const d=(e1[g].env-e0[g].env)/60; if(d>0) q+=n.a*d; });
+  return q;
+}
+
+/* ==========================================================================
+   TABS / ROUTER
+   ========================================================================== */
+const TABS=[
+ {sec:"이론 기초"},
+ {id:"overview",  g:"◎", n:"개요·인과사슬"},
+ {id:"inventory", g:"⬢", n:"노심 인벤토리"},
+ {id:"reactivity",g:"⚛", n:"반응도·점동역학"},
+ {sec:"사고 진행"},
+ {id:"meltdown",  g:"🔥", n:"멜트다운 시계열"},
+ {id:"hydrogen",  g:"💥", n:"수소 발생·연소"},
+ {id:"sourceterm",g:"☢", n:"선원항 방출"},
+ {sec:"환경·측정"},
+ {id:"dispersion",g:"🌫", n:"대기확산 지도"},
+ {id:"spectrum",  g:"📊", n:"감마 분광"},
+ {id:"detector",  g:"⚡", n:"검출기 물리"},
+ {id:"clock",     g:"⏱", n:"동위원소 시계"},
+ {id:"dose",      g:"🧍", n:"선량·방호조치"},
+ {sec:"도구"},
+ {id:"compare",   g:"⇄", n:"시나리오 비교"},
+ {id:"learn",     g:"📖", n:"학습·용어·퀴즈"},
+];
+function buildRail(){
+  const r=document.getElementById('rail');
+  r.innerHTML=TABS.map(t=>t.sec?`<div class="rl-sec">${t.sec}</div>`
+    :`<button class="rl" data-tab="${t.id}"><span class="rl-n">${(TABS.filter(x=>x.id).findIndex(x=>x.id===t.id)+1).toString().padStart(2,'0')}</span><span class="rl-g">${t.g}</span><span class="rl-t">${t.n}</span></button>`).join('');
+  r.querySelectorAll('.rl').forEach(b=>b.onclick=()=>go(b.dataset.tab));
+}
+function go(id){
+  S.tab=id;
+  document.querySelectorAll('.rl').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));
+  render();
+  document.getElementById('main').scrollTop=0;
+}
+const RENDER={};
+function render(){
+  const m=document.getElementById('main');
+  (RENDER[S.tab]||RENDER.overview)(m);
+  renderDock();
+  updChain();
+}
+function refresh(){ INV=ENG.inventory(S.P,S.nB,S.cycD,S.phi,S.xeBurn); simulate(); render(); }
+
+/* ---------- 공용 UI 헬퍼 ---------- */
+function card(title,eyebrow,body,opts={}){
+  const id='c'+Math.random().toString(36).slice(2,8);
+  return `<section class="card" id="${id}" ${opts.style?`style="${opts.style}"`:''}>
+    <header><span class="eyebrow">${eyebrow||''}</span><h3>${title}</h3>
+    ${opts.tip?`<span class="icb" data-tip="${opts.tip}">ⓘ</span>`:''}
+    <button class="icb" onclick="expand('${id}','${title.replace(/'/g,'')}')" title="확대 (더블클릭)">⤢</button></header>
+    <div class="bd ${opts.tight?'tight':''}">${body}</div></section>`;
+}
+function expand(id,title){
+  const src=document.getElementById(id); if(!src)return;
+  document.getElementById('modalTitle').textContent=title;
+  const bd=document.getElementById('modalBd');
+  bd.innerHTML=src.querySelector('.bd').innerHTML;
+  document.getElementById('modal').classList.add('show');
+  // 캔버스 재그리기
+  setTimeout(()=>{ if(typeof REDRAW[S.tab]==='function') REDRAW[S.tab](bd,true); },30);
+}
+const REDRAW={};
+document.getElementById('modalClose').onclick=()=>document.getElementById('modal').classList.remove('show');
+document.getElementById('modal').onclick=e=>{ if(e.target.id==='modal') e.currentTarget.classList.remove('show'); };
+function ro(k,v,u,cls){ return `<div class="ro ${cls||''}"><span class="k">${k}</span><span class="v">${v}</span><span class="u">${u||''}</span></div>`; }
+function slider(key,label,min,max,step,fmt,tip,onch){
+  const v=S[key];
+  return `<div class="ctl"><label>${tip?`<span data-tip="${tip}">${label}</span>`:label}<b id="lb-${key}">${fmt?fmt(v):v}</b></label>
+   <input type="range" id="sl-${key}" min="${min}" max="${max}" step="${step}" value="${v}"
+     oninput="S['${key}']=+this.value;document.getElementById('lb-${key}').textContent=(${fmt?fmt.toString():'(x)=>x'})(+this.value);${onch||'refresh()'}"></div>`;
+}
+
+/* ==========================================================================
+   TAB 1 — 개요 · 인과사슬
+   ========================================================================== */
+RENDER.overview=m=>{
+  const h=stateAt(S.t), es=envSource(S.t);
+  const mZr=ENG.zrMass(S.nRod,S.od,S.th,S.Lact,S.rhoZr);
+  m.innerHTML=`
+  ${alarmBar()}
+  <div class="grid g32" style="margin-bottom:12px">
+    ${card("지금 원자로에서 무슨 일이 일어나고 있는가","LIVE STATE",`
+      <div class="ros">
+        ${ro("사고 경과","<span id='ovT'>"+(S.t/3600).toFixed(2)+"</span>","시간 h","c")}
+        ${ro("붕괴열",(h.Pd/1e6).toFixed(1),"MW","a")}
+        ${ro("노심 노출",(h.uncov*100).toFixed(0),"% 높이",h.uncov>0.5?"m":"c")}
+        ${ro("연료 온도",(h.T-273).toFixed(0),"℃",h.T>1473?"m":h.T>1273?"a":"g")}
+        ${ro("Zr 산화",(h.alpha*100).toFixed(1),"%","a")}
+        ${ro("수소",h.mH2.toFixed(0),"kg",ENG.h2Volpct(h.mH2,S.Vcont,S.Tcont)>10?"m":"a")}
+        ${ro("연료 손상",(h.dmg*100).toFixed(0),"%",h.dmg>.5?"m":"c")}
+        ${ro("희가스 방출",(es.NG.core*100).toFixed(1),"% 노심재고","c")}
+      </div>
+      <canvas id="ovCore" style="margin-top:11px"></canvas>
+      <p class="note">위 단면도는 <b>수위(파랑)</b>, <b>온도(색상)</b>, <b>산화 진행(외곽 링)</b>을 동시에 보여줍니다.
+      상단 인과사슬 리본의 각 칸을 클릭하면 그 물리량을 다루는 탭으로 바로 이동합니다.</p>`,
+      {tip:"decayheat"})}
+    ${card("이 시뮬레이터가 재현하는 인과 사슬","THESIS",`
+      <div class="eq">reactor state
+  → T(t), 수위(t)
+    → H₂(t), 연료손상(t)
+      → 노심→격납건물 선원항 S(t)
+        → 환경 방출 Q_env(t)
+          → 대기 농도 C(x,y,z,t)
+            → 검출기 계수</div>
+      <p class="note"><b>핵심 결론:</b> 어떤 단일 관측량도 사고 상태를 결정하지 못합니다.
+      수소 농도는 <i>산화된 Zr 질량</i>만, 배기구 Xe 활동도는 <i>(연료손상분율 × 누설률)의 곱</i>만 제약합니다.
+      각 관측은 미지수 둘 이상의 곱만 제약하므로, 신뢰할 수 있는 추정은 다변량 자료동화로만 가능합니다.</p>
+      <div class="row" style="margin-top:9px">
+        <button class="pill" onclick="loadPreset('SBO')">전전원상실 SBO</button>
+        <button class="pill" onclick="loadPreset('LBLOCA')">대형 LOCA</button>
+        <button class="pill" onclick="loadPreset('TMI')">TMI-2형</button>
+        <button class="pill" onclick="loadPreset('FUKU')">후쿠시마형</button>
+        <button class="pill" onclick="loadPreset('CHERN')">체르노빌형</button>
+        <button class="pill" onclick="loadPreset('NORMAL')">정상운전</button>
+      </div>`)}
+  </div>
+  <div class="grid g3">
+    ${card("휘발성 서열 — 세 독립 근거가 같은 순서를 준다","VOLATILITY",`
+      <canvas id="ovVol"></canvas>
+      <p class="note">정상운전 <span data-tip="esc">탈출률상수</span>(APR1400 DCD),
+      중대사고 방출분율(NUREG-1465), 체르노빌 실측 — 축이 완전히 다른 세 데이터가
+      <b>희가스 &gt; 할로겐·알칼리 &gt; Te &gt; Ba/Sr &gt; 난융성</b>이라는 동일 서열을 줍니다.</p>`)}
+    ${card("질량은 극미량, 방사능은 지배적","MASS vs ACTIVITY",`
+      <canvas id="ovMass"></canvas>
+      <p class="note">¹³¹I는 노심에 <b>${INV?fmtM(INV[NUCI["I-131"]].mass):'—'}</b>밖에 없지만
+      <b>${INV?fmtBq(INV[NUCI["I-131"]].a):'—'}</b>를 냅니다. ¹²⁹I보다 비방사능이 7억 배 큽니다.
+      "질량분율이 미미하다"와 "방사선학적으로 지배적이다"는 전혀 모순되지 않습니다.</p>`)}
+    ${card("플랜트 제원","PLANT",`
+      <table><tbody>
+      <tr><td>노형</td><td class="n">${S.type}</td></tr>
+      <tr><td>열출력</td><td class="n">${S.P.toLocaleString()} MWt</td></tr>
+      <tr><td>핵분열률</td><td class="n">${sci(ENG.fissionRate(S.P))} /s</td></tr>
+      <tr><td>열중성자속</td><td class="n">${sci(S.phi)} n/cm²s</td></tr>
+      <tr><td>Zr 재고(피복관)</td><td class="n">${(mZr/1000).toFixed(1)} t</td></tr>
+      <tr><td>완전산화 H₂ 상한</td><td class="n">${(mZr*ENG.H2_PER_ZR).toFixed(0)} kg</td></tr>
+      <tr><td>격납건물 자유체적</td><td class="n">${S.Vcont.toLocaleString()} m³</td></tr>
+      <tr><td>노심 총 재고</td><td class="n">${INV?fmtBq(INV.reduce((a,b)=>a+b.a,0)):'—'}</td></tr>
+      </tbody></table>
+      <p class="note">우측 <b>인스펙터</b>에서 모든 값을 바꿀 수 있습니다.
+      하단 <b>트랜스포트</b>의 ▶를 누르면 사고가 진행됩니다.</p>`)}
+  </div>`;
+  drawOverview(m);
+};
+REDRAW.overview=drawOverview;
+function drawOverview(root){
+  const h=stateAt(S.t);
+  const cv=root.querySelector('#ovCore'); if(cv) drawCoreSection(cv,h);
+  const v=root.querySelector('#ovVol');
+  if(v){
+    const P=new Plot(v,190,{m:{l:48,r:12,t:12,b:44},ylog:true,y0:1e-3,y1:2,x0:-0.5,x1:4.5});
+    P.grid(4,4,i=>["희가스","I·Cs","Te","Ba/Sr","난융성"][Math.round(i)]||"",y=>sci(y,0));
+    const escN=[6.5e-8,1.3e-8,1.0e-9,1.0e-11,1.6e-12].map(x=>x/6.5e-8);
+    const st=[1.0,0.75,0.305,0.12,0.005];
+    const ch=[1.0,0.55,0.42,0.05,0.035];
+    const cw=P.pw/5*0.22;
+    escN.forEach((y,i)=>P.bars([[i-0.24,y]],'--cyan',cw));
+    st.forEach((y,i)=>P.bars([[i,y]],'--amber',cw));
+    ch.forEach((y,i)=>P.bars([[i+0.24,y]],'--mag',cw));
+    P.axis("화학군","최상위 대비 상대값(로그)");
+  }
+  const mv=root.querySelector('#ovMass');
+  if(mv&&INV){
+    const sel=["Xe-133","I-131","Cs-137","Sr-90","Te-132","Ba-140","Ce-144","Kr-85"];
+    const d=sel.map(n=>INV[NUCI[n]]);
+    const P=new Plot(mv,190,{m:{l:52,r:44,t:12,b:44},ylog:true,y0:1,y1:1e6,x0:-0.5,x1:d.length-0.5});
+    P.grid(d.length-1,5,i=>sel[Math.round(i)]||"",y=>y>=1e3?(y/1e3)+'kg':y+'g');
+    d.forEach((n,i)=>P.bars([[i,Math.max(n.mass,1)]],'--vio',P.pw/d.length*0.5));
+    const mx=Math.max(...d.map(n=>n.a));
+    d.forEach((n,i)=>P.dot(i,Math.max(1,Math.pow(10,6*Math.log10(n.a/1e15)/3.2)),'--cyan',4));
+    P.axis("핵종","질량(막대, 로그) · 활동도(점)");
+  }
+}
+function drawCoreSection(cv,h){
+  const {c,w}=fit(cv,168);
+  const bx=w*0.30, by=14, bw=w*0.40, bh=140;
+  // 압력용기
+  c.strokeStyle=cvar('--rule2'); c.lineWidth=2; c.fillStyle=cvar('--ink2');
+  c.beginPath(); c.roundRect(bx,by,bw,bh,[8,8,26,26]); c.fill(); c.stroke();
+  // 수위
+  const lvl=(1-h.uncov);
+  const wy=by+bh-6-(bh-14)*lvl;
+  c.fillStyle='rgba(70,150,232,.30)';
+  c.fillRect(bx+3,wy,bw-6,by+bh-6-wy);
+  c.strokeStyle='#5AA8E8'; c.lineWidth=1.4; c.beginPath(); c.moveTo(bx+3,wy); c.lineTo(bx+bw-3,wy); c.stroke();
+  // 연료 다발 (온도 색)
+  const nRods=13, rw=(bw-26)/nRods, cy0=by+22, ch=bh-46;
+  for(let i=0;i<nRods;i++){
+    const x=bx+13+i*rw;
+    // 축방향 온도 프로파일 (중앙 최고)
+    const shape=1-0.55*Math.pow((i-(nRods-1)/2)/((nRods-1)/2),2);
+    for(let j=0;j<10;j++){
+      const fy=cy0+ch*j/10, seg=ch/10;
+      const above = (fy+seg/2) < wy;                   // 물 위인가
+      const Tl = above? 580+(h.T-580)*shape*(1-j/14) : 580;
+      c.fillStyle=tempColor(Tl);
+      c.fillRect(x,fy,rw-1.6,seg-0.4);
+    }
+    // 산화 링
+    if(h.alpha>0.01){ c.strokeStyle=`rgba(245,169,60,${clamp(h.alpha,0,1)*0.9})`; c.lineWidth=1.3;
+      c.strokeRect(x-0.7,cy0-0.7,rw-0.2,ch+1.4); }
+  }
+  // 라벨
+  c.font='9px '+cvar('--mono'); c.fillStyle=cvar('--tx3'); c.textAlign='right';
+  c.fillText('수위 '+(lvl*100).toFixed(0)+'%',bx-6,wy+3);
+  c.textAlign='left';
+  c.fillStyle=tempColor(h.T); c.fillText((h.T-273).toFixed(0)+' ℃',bx+bw+6,cy0+10);
+  c.fillStyle=cvar('--amber'); c.fillText('산화 '+(h.alpha*100).toFixed(1)+'%',bx+bw+6,cy0+24);
+  c.fillStyle=cvar('--cyan'); c.fillText('H₂ '+h.mH2.toFixed(0)+' kg',bx+bw+6,cy0+38);
+  c.fillStyle=cvar('--mag'); c.fillText('손상 '+(h.dmg*100).toFixed(0)+'%',bx+bw+6,cy0+52);
+  // 온도 범례
+  const lx=8,ly=by+bh-52;
+  c.font='8px '+cvar('--mono');
+  [[580,'정상'],[1000,'파열'],[1273,'산화'],[1473,'폭주'],[2100,'용융'],[3100,'corium']].forEach((p,i)=>{
+    c.fillStyle=tempColor(p[0]); c.fillRect(lx,ly+i*9,9,7);
+    c.fillStyle=cvar('--tx3'); c.fillText(p[1],lx+12,ly+i*9+6.5);
+  });
+  // 수소 구름
+  if(h.mH2>5){
+    const n=Math.min(60,Math.floor(h.mH2/12));
+    for(let i=0;i<n;i++){
+      const a=(i*97+S.t*0.02)%360, r=18+((i*37)%40);
+      const px=bx+bw/2+Math.cos(a)*r*1.9, py=by-4-((i*53)%12);
+      c.fillStyle=`rgba(240,97,155,${0.10+0.35*clamp(ENG.h2Volpct(h.mH2,S.Vcont,S.Tcont)/12,0,1)})`;
+      c.beginPath(); c.arc(px,py,2.4,0,7); c.fill();
+    }
+  }
+}
+function tempColor(T){
+  const stops=[[580,'#2C5B8F'],[900,'#3F8F7A'],[1100,'#8FD06A'],[1273,'#F5D03C'],
+               [1473,'#F5883C'],[2100,'#F0619B'],[3100,'#FFD9E8']];
+  for(let i=0;i<stops.length-1;i++){
+    if(T<=stops[i+1][0]){
+      const t=(T-stops[i][0])/(stops[i+1][0]-stops[i][0]);
+      return mixHex(stops[i][1],stops[i+1][1],clamp(t,0,1));
+    }
+  }
+  return stops[stops.length-1][1];
+}
+function mixHex(a,b,t){
+  const p=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+  const A=p(a),B=p(b);
+  return `rgb(${A.map((v,i)=>Math.round(lerp(v,B[i],t))).join(',')})`;
+}
+function alarmBar(){
+  const h=stateAt(S.t), vp=ENG.h2Volpct(h.mH2,S.Vcont,S.Tcont);
+  const rho=ENG.rho(S.keff);
+  let cls='good', msg='정상 — 모든 물리 채널이 안전 여유 내에 있습니다.';
+  if(h.uncov>0.02){cls='warn';msg=`⚠ 노심 노출 ${(h.uncov*100).toFixed(0)}% — 붕괴열 제거가 실패했습니다.`;}
+  if(h.T>1273){cls='warn';msg=`⚠ 연료온도 ${(h.T-273).toFixed(0)}℃ — Zr-수증기 산화가 시작되었습니다.`;}
+  if(h.T>1473){cls='crit';msg=`🔴 자체촉매 폭주 영역 (${(h.T-273).toFixed(0)}℃) — 산화 발열이 붕괴열을 압도합니다.`;}
+  if(vp>4){cls='crit';msg=`🔴 격납건물 수소 ${vp.toFixed(1)} vol% — 연소하한(4%)을 초과했습니다.`;}
+  if(vp>10){cls='crit';msg=`🔴 수소 ${vp.toFixed(1)} vol% — 10 CFR 50.44 기준(10%) 초과. 폭굉전이(DDT) 가능 영역입니다.`;}
+  if(rho>=S.beta){cls='crit';msg=`🔴 즉발임계 ρ=${(rho*1e5).toFixed(0)} pcm ≥ β — 주기 ${(ENG.period(rho,S.beta,S.Lam,S.lbar)*1000).toFixed(1)} ms.`;}
+  return `<div class="alarm-bar show ${cls}">${msg}</div>`;
+}
+
+/* ==========================================================================
+   TAB 2 — 노심 인벤토리
+   ========================================================================== */
+let invSort='a', invGrp='ALL';
+RENDER.inventory=m=>{
+  const tot=INV.reduce((a,b)=>a+b.a,0), totM=INV.reduce((a,b)=>a+b.mass,0);
+  let d=INV.filter(n=>invGrp==='ALL'||n.gr===invGrp);
+  d=[...d].sort((x,y)=> invSort==='a'?y.a-x.a : invSort==='m'?y.mass-x.mass : x.T-y.T);
+  m.innerHTML=`
+  <div class="grid g23" style="margin-bottom:12px">
+    ${card("핵종별 재고 — 활동도 vs 질량","CORE INVENTORY",`
+      <div class="row" style="margin-bottom:8px">
+        ${['ALL',...Object.keys(GRP)].map(g=>`<button class="pill ${invGrp===g?'on':''}" onclick="invGrp='${g}';render()">${g==='ALL'?'전체':GRP[g].n.split(' ')[0]}</button>`).join('')}
+      </div>
+      <canvas id="invBar"></canvas>
+      <div class="legend"><span><i style="background:${cvar('--cyan')}"></i>활동도 A (PBq, 로그)</span>
+      <span><i style="background:${cvar('--vio')}"></i>질량 (g, 로그)</span></div>
+      <p class="note">계산식 <span class="eq" style="display:inline;padding:2px 6px">A_i = (Y_i·Ḟ/n_B)·Σ_b(1−e^(−λ_i t_b))</span>
+      Ḟ = 3.12×10¹⁶ × P[MWt]. <span data-tip="xe">¹³⁵Xe</span>만 중성자 소멸 보정이 필요합니다.</p>`,{tip:"esc"})}
+    ${card("요약","TOTALS",`
+      <div class="ros">
+        ${ro("총 활동도",fmtBq(tot).split(' ')[0],fmtBq(tot).split(' ')[1],"c")}
+        ${ro("총 질량",fmtM(totM).split(' ')[0],fmtM(totM).split(' ')[1],"v")}
+        ${ro("핵분열률",sci(ENG.fissionRate(S.P),2),"fissions/s","a")}
+        ${ro("연소도(추정)",((S.P*S.nB*S.cycD)/103000).toFixed(1),"GWd/tHM","g")}
+      </div>
+      <label class="chk" style="margin-top:9px"><input type="checkbox" ${S.xeBurn?'checked':''}
+        onchange="S.xeBurn=this.checked;refresh()"> ¹³⁵Xe 중성자 소멸 보정 적용</label>
+      <p class="note" id="xeNote"></p>
+      <h4 style="font-family:var(--mono);font-size:9px;letter-spacing:.14em;color:var(--tx3);margin:12px 0 5px">체르노빌 대조 검증</h4>
+      <canvas id="invVal"></canvas>
+      <p class="note">본 모델을 체르노빌 노심재고(3,200 MWt, OECD/NEA 실측표)를 출력비로 환산한 값과 비교합니다.
+      비 1.0에 가까울수록 일치. ¹⁰⁶Ru이 크게 벗어나는 것은 U-235 단독 수율 가정 때문이며(Pu-239 핵분열 기여 무시), 이는 모델의 <b>알려진 한계</b>입니다.</p>`)}
+  </div>
+  ${card("전체 핵종표","NUCLIDE TABLE",`
+    <div class="row" style="margin-bottom:7px">
+      <button class="pill ${invSort==='a'?'on':''}" onclick="invSort='a';render()">활동도순</button>
+      <button class="pill ${invSort==='m'?'on':''}" onclick="invSort='m';render()">질량순</button>
+      <button class="pill ${invSort==='t'?'on':''}" onclick="invSort='t';render()">반감기순</button>
+      <button class="pill" onclick="exportCSV()">CSV 내보내기</button>
+    </div>
+    <div class="scroll"><table><thead><tr>
+      <th>핵종</th><th>군</th><th class="n">누적수율 %</th><th class="n">반감기</th>
+      <th class="n">포화도</th><th class="n">활동도</th><th class="n">질량</th>
+      <th class="n">비방사능 Bq/g</th><th class="n">주 γ keV</th><th class="n">Iγ %</th></tr></thead><tbody>
+      ${d.map(n=>`<tr>
+        <td style="color:${cvar(GRP[n.gr].c)};font-weight:600">${n.nm}</td>
+        <td style="font-size:10px;color:var(--tx3)">${n.gr}</td>
+        <td class="n">${(n.Y*100).toFixed(4)}</td>
+        <td class="n">${fmtT(n.T)}</td>
+        <td class="n">${n.sat.toFixed(3)}</td>
+        <td class="n" style="color:var(--cyan)">${fmtBq(n.a)}</td>
+        <td class="n" style="color:var(--vio)">${fmtM(n.mass)}</td>
+        <td class="n">${sci(n.sp,1)}</td>
+        <td class="n">${n.eg?n.eg.toFixed(2):'—'}</td>
+        <td class="n">${n.ig?(n.ig*100).toFixed(2):'순수 β'}</td></tr>`).join('')}
+    </tbody></table></div>`,{tight:true})}`;
+  drawInv(m);
+};
+REDRAW.inventory=drawInv;
+function drawInv(root){
+  const bar=root.querySelector('#invBar');
+  if(bar){
+    let d=INV.filter(n=>invGrp==='ALL'||n.gr===invGrp).filter(n=>n.a>1e10);
+    d=[...d].sort((a,b)=>b.a-a.a).slice(0,22);
+    const P=new Plot(bar,235,{m:{l:56,r:14,t:12,b:56},ylog:true,y0:1e12,y1:2e19,x0:-0.6,x1:d.length-0.4});
+    P.grid(0,7,null,y=>fmtBq(y).replace(/\.\d+/,''));
+    const c=P.c;
+    d.forEach((n,i)=>{
+      P.bars([[i,n.a]],GRP[n.gr].c,P.pw/d.length*0.46);
+      P.bars([[i+0.28,Math.max(n.mass*1e10,1e12)]],'--vio',P.pw/d.length*0.22);
+      c.save(); c.translate(P.px(i),P.m.t+P.ph+6); c.rotate(Math.PI/3.1);
+      c.fillStyle=cvar('--tx3'); c.font='9px '+cvar('--mono'); c.textAlign='left';
+      c.fillText(n.nm,0,0); c.restore();
+    });
+    P.axis("","활동도 (로그)");
+  }
+  const xn=root.querySelector('#xeNote');
+  if(xn){ const x=ENG.xenon(S.phi);
+    xn.innerHTML=`σφ/λ = <b>${x.burnRatio.toFixed(2)}</b> → 보정계수 ${(1/(1+x.burnRatio)).toFixed(3)}.
+    보정을 끄면 ¹³⁵Xe 재고가 <b>${(1+x.burnRatio).toFixed(1)}배</b> 과대평가됩니다.`; }
+  const val=root.querySelector('#invVal');
+  if(val){
+    const keys=Object.keys(CHERN).filter(k=>NUCI[k]!==undefined);
+    const rat=keys.map(k=>[k, INV[NUCI[k]].a/1e15 / (CHERN[k][0]*S.P/3200)]);
+    const P=new Plot(val,150,{m:{l:40,r:12,t:10,b:44},ylog:true,y0:.08,y1:12,x0:-0.6,x1:rat.length-0.4});
+    P.grid(0,4,null,y=>y.toFixed(y<1?2:0)+'×');
+    P.hline(1,'--ok','완전일치');
+    const c=P.c;
+    rat.forEach((r,i)=>{
+      const good=r[1]>0.6&&r[1]<1.7;
+      P.bars([[i,Math.max(r[1],0.09)]],good?'--ok':'--mag',P.pw/rat.length*0.55);
+      c.save(); c.translate(P.px(i),P.m.t+P.ph+6); c.rotate(Math.PI/3);
+      c.fillStyle=cvar('--tx3'); c.font='8px '+cvar('--mono'); c.fillText(r[0],0,0); c.restore();
+    });
+    P.axis("","모델 / 실측 비");
+  }
+}
+
+/* ==========================================================================
+   TAB 3 — 반응도 · 점동역학 · Xe-135
+   ========================================================================== */
+let PK={n:1,C:1,t:0,run:false,trace:[],rhoIn:0};
+RENDER.reactivity=m=>{
+  const rho=ENG.rho(S.keff), Tp=ENG.period(rho,S.beta,S.Lam,S.lbar);
+  const x=ENG.xenon(S.phi);
+  m.innerHTML=`
+  <div class="grid g2" style="margin-bottom:12px">
+    ${card("반응도 계기판","REACTIVITY",
+      `<div class="ros">`+
+        ro("k_eff",S.keff.toFixed(5),"","c")+
+        ro("ρ",(rho*1e5).toFixed(1),"pcm",rho>=S.beta?"m":rho>0?"a":"g")+
+        ro("ρ / β",(rho/S.beta).toFixed(3),"달러 $",rho>=S.beta?"m":"c")+
+        ro("안정 주기 T",Tp===Infinity?"∞":(rho>=S.beta?(Tp*1000).toFixed(2)+"ms":Tp.toFixed(1)+"s"),"",rho>=S.beta?"m":"g")+
+      `</div>`+
+      slider('keff','유효증배계수 k_eff',0.99,1.012,0.00005,v=>v.toFixed(5),'rho',"drawReact(document.getElementById('main'));updChain()")+
+      slider('beta','지연중성자분율 β_eff',0.003,0.008,0.0001,v=>(v*1e5).toFixed(0)+' pcm','beta',"drawReact(document.getElementById('main'));updChain()")+
+      `<div class="row">
+        <button class="pill" onclick="S.keff=1;refresh()">임계 (ρ=0)</button>
+        <button class="pill" onclick="S.keff=ENG.kFromRho(S.beta*0.5);refresh()">0.5 $</button>
+        <button class="pill" onclick="S.keff=ENG.kFromRho(S.beta*0.99);refresh()">0.99 $</button>
+        <button class="pill" onclick="S.keff=ENG.kFromRho(S.beta*1.05);refresh()">즉발임계 1.05 $</button>
+      </div>
+      <canvas id="rcPeriod" style="margin-top:10px"></canvas>
+      <p class="note">ρ가 β를 넘는 순간 주기가 <b>초 → 밀리초</b>로 붕괴합니다. 이 경계가 원자로 안전설계의 전부입니다.
+      체르노빌 출력폭주는 이 선을 넘은 사건입니다.</p>`,{tip:"rho"})}
+    ${card("점동역학 실시간 응답","POINT KINETICS",`
+      <div class="row" style="margin-bottom:8px">
+        <button class="pill" onclick="pkStart()">계단 반응도 삽입</button>
+        <button class="pill" onclick="pkScram()">SCRAM (−5000 pcm)</button>
+        <button class="pill" onclick="PK={n:1,C:1,t:0,run:false,trace:[],rhoIn:0};drawReact(document.getElementById('main'))">초기화</button>
+      </div>
+      <canvas id="rcPK"></canvas>
+      <div class="eq">dn/dt = (ρ−β)/Λ · n + λ̄C
+dC/dt = β/Λ · n − λ̄C</div>
+      <p class="note">삽입 직후의 <b>즉발 도약(prompt jump)</b>과 그 뒤의 완만한 지수 상승이 분리되어 보입니다.
+      지연중성자가 없다면(β=0) 출력은 Λ=20 µs 시상수로 폭발합니다 — 제어가 불가능합니다.</p>`,{tip:"beta"})}
+  </div>
+  <div class="grid g2">
+    ${card("Xe-135 독작용과 아이오딘 함정","XENON POISONING",`
+      <div class="ros">
+        ${ro("평형 반응도",(x.rhoEq*1e5).toFixed(0),"pcm","m")}
+        ${ro("σφ/λ",x.burnRatio.toFixed(2),"소멸/붕괴","a")}
+        ${ro("φ*",sci(x.phiStar,2),"n/cm²s","c")}
+        ${ro("피크 시각",(x.peakT/3600).toFixed(2),"h 정지후","v")}
+      </div>
+      <canvas id="rcXe" style="margin-top:9px"></canvas>
+      <p class="note">정지 직후 <b>제논이 오히려 늘어납니다</b>. 중성자 소멸이 멈추고 ¹³⁵I(6.58 h) 붕괴 공급만 남기 때문입니다.
+      약 <b>${(x.peakT/3600).toFixed(1)}시간</b>에 최대가 되며, 잉여반응도가 부족하면 재기동이 물리적으로 불가능합니다.</p>`,{tip:"xe"})}
+    ${card("내재적 부반응도 되먹임","FEEDBACK",`
+      ${slider('FTC','연료온도계수 FTC (도플러)',-6,0,0.1,v=>v.toFixed(1)+' pcm/K',null,"drawReact(document.getElementById('main'))")}
+      ${slider('MTC','감속재온도계수 MTC',-80,10,1,v=>v.toFixed(0)+' pcm/K',null,"drawReact(document.getElementById('main'))")}
+      <canvas id="rcFb"></canvas>
+      <p class="note"><b>도플러가 가장 중요한 이유</b>: 유일하게 연료 자체의 온도에 <i>즉시</i> 반응합니다.
+      감속재 되먹임은 열이 냉각재로 전달되는 수 초가 필요하지만, 도플러는 핵분열 발생 즉시 작동하여 반응도 삽입사고(RIA)를 종결시킵니다.
+      MTC가 양(+)이면(과감속 설계) 온도 상승이 출력을 더 올려 불안정해집니다 — RBMK의 양의 보이드계수가 그 사례입니다.</p>
+      <div class="alarm-bar show ${S.MTC>0?'crit':'good'}" style="margin-top:8px">
+        ${S.MTC>0?'🔴 MTC > 0 : 양의 되먹임 — 본질적으로 불안정한 설계입니다.'
+                 :'✓ MTC < 0 : 온도 상승이 자동으로 부반응도를 삽입합니다 (under-moderated 설계).'}
+      </div>`)}
+  </div>
+  ${card("중대사고 재임계 — 무엇이 사실이고 무엇이 과장인가","RECRITICALITY",`
+    <div class="grid g3">
+      <div><h4 style="margin:0 0 6px;font-size:11px;color:var(--ok)">✓ 사실</h4>
+      <p class="note">제어재는 연료보다 먼저 녹습니다. Ag-In-Cd(PWR) ≈ 800 ℃, B₄C-스테인리스강 공정(BWR) ≈ 1,250 ℃ 대 UO₂ 2,850 ℃.
+      BWR의 ECCS·급수는 <b>비붕산수</b>이므로 재임계 시간창(수 분~약 40분)이 실재합니다.</p></div>
+      <div><h4 style="margin:0 0 6px;font-size:11px;color:var(--amber)">△ 조건부</h4>
+      <p class="note">PWR ECCS는 IRWST/RWST의 <b>붕산수</b>를 주입합니다. PWR에서 재임계가 성립하려면 붕소 희석이라는 추가 실패가 동반되어야 하며,
+      통상 PWR 중대사고 해석의 지배 현안이 아닙니다.</p></div>
+      <div><h4 style="margin:0 0 6px;font-size:11px;color:var(--mag)">✕ 과장</h4>
+      <p class="note">"거대 증기폭발로 격납건물 즉시 파괴"는 문헌 근거를 초과합니다.
+      PNL 보수적 한계해석과 EU SARA는 용기 파손 압력펄스보다 <b>준정상 출력 형성</b>이 주 결과라고 결론지었고,
+      TWODANT 연구는 제어재 거의 100% 상실 시에만 재임계가 가능하다고 보고했습니다.</p></div>
+    </div>
+    <canvas id="rcMelt" style="margin-top:9px"></canvas>`,{tip:"recrit"})}`;
+  drawReact(m);
+};
+REDRAW.reactivity=drawReact;
+function pkStart(){ PK={n:1,C:1,t:0,run:true,trace:[],rhoIn:ENG.rho(S.keff)}; }
+function pkScram(){ PK={n:1,C:1,t:0,run:true,trace:[],rhoIn:-0.05}; }
+function drawReact(root){
+  const rho=ENG.rho(S.keff);
+  // 주기 곡선
+  const p=root.querySelector('#rcPeriod');
+  if(p){
+    const P=new Plot(p,150,{m:{l:52,r:14,t:12,b:34},ylog:true,y0:1e-3,y1:1e4,x0:-1.6,x1:1.8});
+    P.grid(7,7,v=>v.toFixed(1)+'$',y=>y<1?(y*1000).toFixed(0)+'ms':y.toFixed(0)+'s');
+    const pts=[]; for(let d=0.005;d<=1.8;d+=0.005){ const r=d*S.beta;
+      pts.push([d,clamp(ENG.period(r,S.beta,S.Lam,S.lbar),1e-4,1e5)]); }
+    P.line(pts,'--cyan',2);
+    P.vline(1,'--mag','즉발임계 β');
+    P.dot(rho/S.beta,clamp(ENG.period(rho,S.beta,S.Lam,S.lbar),1e-4,1e5),'--amber',4.5);
+    P.axis("반응도 (달러)","안정 주기");
+  }
+  // 점동역학
+  const pk=root.querySelector('#rcPK');
+  if(pk){
+    const P=new Plot(pk,190,{m:{l:52,r:14,t:12,b:34},ylog:true,y0:1e-4,y1:1e4,x0:0,x1:60});
+    P.grid(6,8,v=>v.toFixed(0)+'s',y=>sci(y,0));
+    P.hline(1,'--rule2','초기출력');
+    if(PK.trace.length>1) P.line(PK.trace,'--cyan',2);
+    P.label(P.m.l+8,P.m.t+13,`ρ = ${(PK.rhoIn*1e5).toFixed(0)} pcm = ${(PK.rhoIn/S.beta).toFixed(2)}$`,'--amber');
+    P.axis("삽입 후 시간","상대 출력 n/n₀");
+  }
+  // Xe 시계열
+  const xe=root.querySelector('#rcXe');
+  if(xe){
+    const x=ENG.xenon(S.phi);
+    const P=new Plot(xe,170,{m:{l:56,r:14,t:12,b:34},x0:0,x1:72,y0:0,y1:3.6});
+    P.grid(6,6,v=>v.toFixed(0)+'h',y=>y.toFixed(1)+'×');
+    const pts=[]; for(let t=0;t<=72;t+=0.25) pts.push([t,x.NXt(t*3600)/x.NX]);
+    P.line(pts,'--mag',2.2,null,true);
+    P.hline(1,'--rule2','운전 중 평형');
+    P.vline(x.peakT/3600,'--amber','피크 '+(x.peakT/3600).toFixed(1)+'h');
+    // 우측 축: 반응도
+    P.label(P.m.l+P.pw-4,P.m.t+13,`평형 ${(x.rhoEq*1e5).toFixed(0)} pcm → 피크 ${(x.rhoEq*3.086*1e5).toFixed(0)} pcm`,'--mag','right');
+    P.axis("정지 후 시간","¹³⁵Xe 농도 (평형 대비)");
+  }
+  // 되먹임
+  const fb=root.querySelector('#rcFb');
+  if(fb){
+    const P=new Plot(fb,150,{m:{l:56,r:14,t:12,b:34},x0:0,x1:400,y0:-9000,y1:1500});
+    P.grid(4,5,v=>'+'+v.toFixed(0)+'K',y=>y.toFixed(0));
+    P.hline(0,'--rule2','');
+    P.line([[0,0],[400,400*S.FTC]],'--amber',2.2);
+    P.line([[0,0],[400,400*S.MTC]],'--cyan',2.2);
+    P.line([[0,0],[400,400*(S.FTC+S.MTC)]],'--ok',2.6,[5,3]);
+    P.label(P.m.l+8,P.m.t+13,'앰버=도플러(FTC)  시안=감속재(MTC)  녹색=합','--tx3');
+    P.axis("온도 상승 ΔT","삽입 반응도 (pcm)");
+  }
+  // 용융점 막대
+  const ml=root.querySelector('#rcMelt');
+  if(ml){
+    const {c,w}=fit(ml,86);
+    const items=[["Ag-In-Cd 제어봉(PWR)",800,'--cyan'],["B₄C–SS 공정(BWR)",1250,'--vio'],
+      ["Zr 급속산화 개시",1200,'--amber'],["Zircaloy 용융",1760,'--amber'],
+      ["(U,Zr)O₂ 공정",2600,'--mag'],["UO₂ 용융",2850,'--mag']];
+    const x0=170,x1=w-16,T0=500,T1=3000;
+    c.font='10px '+cvar('--sans'); 
+    items.forEach((it,i)=>{
+      const y=13+i*12.5;
+      c.fillStyle=cvar('--tx2'); c.textAlign='right'; c.fillText(it[0],x0-8,y+4);
+      const X=x0+(it[1]-T0)/(T1-T0)*(x1-x0);
+      c.strokeStyle=cvar('--rule'); c.lineWidth=1; c.beginPath(); c.moveTo(x0,y); c.lineTo(x1,y); c.stroke();
+      c.fillStyle=cvar(it[2]); c.fillRect(x0,y-3,X-x0,6);
+      c.textAlign='left'; c.font='9px '+cvar('--mono'); c.fillText(it[1]+'℃',X+5,y+3.5);
+      c.font='10px '+cvar('--sans');
+    });
+    const h=stateAt(S.t);
+    const Xc=x0+clamp((h.T-273-T0)/(T1-T0),0,1)*(x1-x0);
+    c.strokeStyle=cvar('--ok'); c.lineWidth=2; c.setLineDash([4,3]);
+    c.beginPath(); c.moveTo(Xc,4); c.lineTo(Xc,82); c.stroke(); c.setLineDash([]);
+    c.fillStyle=cvar('--ok'); c.font='9px '+cvar('--mono'); c.textAlign='center';
+    c.fillText('현재 '+(h.T-273).toFixed(0)+'℃',Xc,80);
+  }
+}
+/* 점동역학 애니메이션 루프 (전역 tick에서 호출) */
+function pkTick(dtms){
+  if(!PK.run) return;
+  const dt=0.002; const steps=Math.min(400,Math.round(dtms/1000/dt));
+  for(let i=0;i<steps&&PK.t<60;i++){
+    [PK.n,PK.C]=ENG.pkStep(PK.n,PK.C,PK.rhoIn,S.beta,S.Lam,S.lbar,dt);
+    PK.t+=dt;
+    if(i%25===0) PK.trace.push([PK.t,clamp(PK.n,1e-5,1e5)]);
+  }
+  if(PK.t>=60) PK.run=false;
+  if(S.tab==='reactivity') drawReact(document.getElementById('main'));
+}
+
+/* ==========================================================================
+   TAB 4 — 멜트다운 시계열
+   ========================================================================== */
+RENDER.meltdown=m=>{
+  const h=stateAt(S.t);
+  m.innerHTML=`${alarmBar()}
+  <div class="grid g23" style="margin-bottom:12px">
+    ${card("결합 시계열 — 붕괴열·수위·온도·산화·수소","COUPLED TRAJECTORY",`
+      <canvas id="mdMain"></canvas>
+      <div class="legend">
+        <span><i style="background:${cvar('--vio')}"></i>붕괴열 MW</span>
+        <span><i style="background:${cvar('--cyan')}"></i>노심 수위 %</span>
+        <span><i style="background:${cvar('--amber')}"></i>연료온도 ℃</span>
+        <span><i style="background:${cvar('--mag')}"></i>H₂ kg</span>
+        <span><i style="background:${cvar('--ok')}"></i>Zr 산화율 %</span>
+      </div>
+      <p class="note">세로 점선은 현재 시각입니다. 하단 트랜스포트로 스크럽하거나 ▶로 재생하세요.
+      <b>붕괴열이 수위를 낮추고 → 노출된 연료가 가열되고 → 1,000℃에서 산화가 시작되고 → 산화 발열이 온도를 다시 올리는</b>
+      양의 되먹임이 곡선의 무릎(knee)에서 보입니다.</p>`,{tip:"zrox"})}
+    ${card("현재 상태","NOW",`
+      <canvas id="mdCore"></canvas>
+      <div class="ros" style="margin-top:9px">
+        ${ro("붕괴열",(h.Pd/1e6).toFixed(1),"MW","v")}
+        ${ro("잔여 수량",(h.mw/1000).toFixed(1),"t","c")}
+        ${ro("연료 온도",(h.T-273).toFixed(0),"℃",h.T>1473?"m":"a")}
+        ${ro("산화율",(h.alpha*100).toFixed(2),"%","g")}
+        ${ro("H₂ 생성",h.mH2.toFixed(1),"kg","m")}
+        ${ro("Gap 개시",S.gapStart<0?"미도달":(S.gapStart/60).toFixed(0)+" min","","a")}
+      </div>
+      <p class="note" style="margin-top:9px"><b>비등증발 시간</b> = m_w·h_fg / P_d.
+      현재 붕괴열 ${(h.Pd/1e6).toFixed(0)} MW에서 잔여 ${(h.mw/1000).toFixed(0)} t를 증발시키는 데
+      약 <b>${(h.Pd>0?(h.mw*1.5e6/h.Pd/60).toFixed(0):'∞')} 분</b>이 남았습니다.</p>`)}
+  </div>
+  <div class="grid g3">
+    ${card("붕괴열 — 사고를 구동하는 유일한 열원","DECAY HEAT",`
+      <canvas id="mdDecay"></canvas>
+      <div class="eq">P_d/P₀ ≈ 0.066[t^(−0.2) − (t+T₀)^(−0.2)]</div>
+      <p class="note">정지 30분 후에도 <b>${(ENG.decayHeat(1800,S.T0op)*S.P).toFixed(0)} MW</b>.
+      원자로를 "껐다"는 것은 핵분열을 멈춘 것이지 열을 멈춘 것이 아닙니다.</p>`,{tip:"decayheat"})}
+    ${card("산화 속도론 — BJ vs CP","OXIDATION KINETICS",`
+      <div class="row" style="margin-bottom:7px">
+        <button class="pill ${S.oxModel==='CP'?'on':''}" onclick="S.oxModel='CP';refresh()">Cathcart–Pawel</button>
+        <button class="pill ${S.oxModel==='BJ'?'on':''}" onclick="S.oxModel='BJ';refresh()">Baker–Just</button>
+      </div>
+      <canvas id="mdKp"></canvas>
+      <p class="note">1,000 → 1,500 ℃로 <b>1.5배</b> 오를 때 속도상수는 <b>86배</b> 증가합니다.
+      BJ(Q=190.4 kJ/mol, 10 CFR 50.46 Appendix K)는 1,204 ℃에서 최대 30% 과대예측,
+      CP(Q=167.1 kJ/mol)는 best-estimate입니다.</p>`,{tip:"dh190"})}
+    ${card("사고 단계 타임라인","PHASES",`
+      <canvas id="mdPhase"></canvas>
+      <p class="note">NUREG-1465 4단계 (${S.type}): Gap 0.5 h → Early in-vessel ${ST[S.type].dur[1]} h
+      → Ex-vessel ${ST[S.type].dur[2]} h → Late in-vessel 10 h.
+      시간축 원점은 <b>gap release 개시</b>이며 사고 개시가 아닙니다.</p>
+      <div class="row" style="margin-top:8px">
+        <button class="pill" onclick="S.refloodAt=(S.refloodAt>0?-1:Math.max(1800,S.gapStart+1200));refresh();toast(S.refloodAt>0?'재침수 시나리오 ON — 2차 H₂ pulse를 관찰하세요':'재침수 OFF')">
+          ${S.refloodAt>0?'재침수 해제':'재침수 주입 (2차 H₂ pulse)'}</button>
+      </div>`)}
+  </div>`;
+  drawMelt(m);
+};
+REDRAW.meltdown=drawMelt;
+function drawMelt(root){
+  const h=stateAt(S.t);
+  const cs=root.querySelector('#mdCore'); if(cs) drawCoreSection(cs,h);
+  const mn=root.querySelector('#mdMain');
+  if(mn){
+    const P=new Plot(mn,300,{m:{l:56,r:56,t:14,b:36},x0:0,x1:TEND/3600,y0:0,y1:100});
+    P.grid(7,5,v=>v.toFixed(0)+'h',y=>y.toFixed(0)+'%');
+    const N=HIST.length, step=Math.max(1,Math.floor(N/700));
+    const g=(f,sc)=>{const a=[];for(let i=0;i<N;i+=step)a.push([HIST[i].t/3600,f(HIST[i])*sc]);return a;};
+    const Pmax=HIST[0].Pd/1e6;
+    P.line(g(x=>x.Pd/1e6/Pmax,100),'--vio',1.6);
+    P.line(g(x=>1-x.uncov,100),'--cyan',2.2);
+    P.line(g(x=>(x.T-273)/3000,100),'--amber',2.2);
+    const h2m=Math.max(1,Math.max(...HIST.map(x=>x.mH2)));
+    P.line(g(x=>x.mH2/h2m,100),'--mag',2.2);
+    P.line(g(x=>x.alpha,100),'--ok',1.8,[4,3]);
+    P.vline(S.t/3600,'--tx','현재',[3,2]);
+    if(S.gapStart>0) P.vline(S.gapStart/3600,'--mag','Gap 개시');
+    if(S.refloodAt>0) P.vline(S.refloodAt/3600,'--cyan','재침수');
+    P.label(P.m.l+P.pw+4,P.m.t+10,`H₂max ${h2m.toFixed(0)}kg`,'--mag');
+    P.label(P.m.l+P.pw+4,P.m.t+24,`Tmax ${(Math.max(...HIST.map(x=>x.T))-273).toFixed(0)}℃`,'--amber');
+    P.axis("사고 개시 후 시간","각 채널 최대값 대비 %");
+  }
+  const dc=root.querySelector('#mdDecay');
+  if(dc){
+    const P=new Plot(dc,165,{m:{l:52,r:12,t:12,b:34},xlog:true,ylog:true,x0:1,x1:3e6,y0:1,y1:400});
+    P.grid(6,5,v=>v<3600?v.toFixed(0)+'s':v<86400?(v/3600).toFixed(0)+'h':(v/86400).toFixed(0)+'d',y=>y.toFixed(0));
+    const pts=[]; for(let e=0;e<=6.5;e+=0.05){const t=Math.pow(10,e); pts.push([t,ENG.decayHeat(t,S.T0op)*S.P]);}
+    P.line(pts,'--vio',2.2,null,true);
+    P.vline(Math.max(S.t,1),'--tx','현재');
+    P.axis("정지 후 시간","붕괴열 MW");
+  }
+  const kp=root.querySelector('#mdKp');
+  if(kp){
+    const P=new Plot(kp,165,{m:{l:56,r:12,t:12,b:34},ylog:true,x0:900,x1:1600,y0:1e-9,y1:1e-4});
+    P.grid(7,5,v=>v.toFixed(0)+'℃',y=>sci(y,0));
+    const a=[],b=[];
+    for(let T=900;T<=1600;T+=5){const Tk=T+273.15; a.push([T,ENG.kpCP(Tk)]); b.push([T,ENG.kpBJ(Tk)*1e-8]);}
+    P.line(a,'--cyan',2.2); P.line(b,'--mag',2.2,[5,3]);
+    P.vline(1200,'--amber','폭주 문턱');
+    P.vline(h.T-273,'--tx','현재');
+    P.label(P.m.l+8,P.m.t+12,'시안=Cathcart–Pawel   마젠타=Baker–Just(스케일 조정)','--tx3');
+    P.axis("피복관 온도","K_p (로그)");
+  }
+  const ph=root.querySelector('#mdPhase');
+  if(ph){
+    const {c,w}=fit(ph,150);
+    const d=ST[S.type].dur, tot=d.reduce((a,b)=>a+b,0);
+    const cols=['--cyan','--amber','--mag','--vio'];
+    let x=10; const bw=w-20;
+    d.forEach((dd,i)=>{
+      const ww=bw*dd/tot;
+      c.fillStyle=cvar(cols[i]); c.globalAlpha=.72; c.fillRect(x,26,ww-2,26); c.globalAlpha=1;
+      c.fillStyle=cvar('--ink'); c.font='bold 9px '+cvar('--mono'); c.textAlign='center';
+      if(ww>44) c.fillText(dd+'h',x+ww/2,43);
+      c.fillStyle=cvar('--tx2'); c.font='9px '+cvar('--sans');
+      c.save(); c.translate(x+ww/2,64); if(ww<90){c.rotate(-Math.PI/9);} c.fillText(PHASE[i],0,0); c.restore();
+      x+=ww;
+    });
+    // 현재 위치
+    const tg=tSinceGap(S.t);
+    if(tg>=0){
+      const X=10+bw*clamp(tg/tot,0,1);
+      c.strokeStyle=cvar('--ok'); c.lineWidth=2.2; c.beginPath(); c.moveTo(X,18); c.lineTo(X,58); c.stroke();
+      c.fillStyle=cvar('--ok'); c.font='9px '+cvar('--mono'); c.textAlign='center';
+      c.fillText('t+'+tg.toFixed(2)+'h',X,15);
+    }
+    // 누적분율 미니
+    c.font='9px '+cvar('--mono'); c.textAlign='left';
+    let yy=88;
+    ['NG','HA','AM','TE','BS'].forEach(g=>{
+      const f=tg>=0?ENG.cumFrac(g,tg,S.type):0;
+      c.fillStyle=cvar('--tx3'); c.fillText(GRP[g].n.split(' ')[0],12,yy+4);
+      c.fillStyle=cvar('--rule'); c.fillRect(78,yy-4,w-140,6);
+      c.fillStyle=cvar(GRP[g].c); c.fillRect(78,yy-4,(w-140)*f,6);
+      c.fillStyle=cvar(GRP[g].c); c.textAlign='right'; c.fillText((f*100).toFixed(1)+'%',w-14,yy+4); c.textAlign='left';
+      yy+=12;
+    });
+  }
+}
+
+/* ==========================================================================
+   TAB 5 — 수소 발생 · 연소
+   ========================================================================== */
+RENDER.hydrogen=m=>{
+  const h=stateAt(S.t), mZr=ENG.zrMass(S.nRod,S.od,S.th,S.Lact,S.rhoZr);
+  const maxH2=mZr*ENG.H2_PER_ZR;
+  let mH2=h.mH2;
+  if(S.parOn) mH2*=Math.exp(-Math.max(0,tSinceGap(S.t))*0.10);      // PAR 제거
+  const vp=ENG.h2Volpct(mH2,S.Vcont,S.Tcont);
+  const Qchem=h.alpha*mZr*ENG.DH_STEAM/91.224e-3/1e9;
+  m.innerHTML=`${alarmBar()}
+  <div class="grid g2" style="margin-bottom:12px">
+    ${card("화학양론 — 상한은 완전히 결정되어 있다","STOICHIOMETRY",`
+      <div class="eq">Zr + 2H₂O → ZrO₂ + 2H₂   (ΔH = −616.9 kJ/mol-Zr)
+
+m(H₂) / m(Zr) = 2·M(H₂)/M(Zr) = 4.03176 / 91.224 = 0.044196</div>
+      <div class="ros">
+        ${ro("Zr 재고",(mZr/1000).toFixed(2),"t","c")}
+        ${ro("완전산화 H₂",maxH2.toFixed(0),"kg 상한","m")}
+        ${ro("현재 산화율",(h.alpha*100).toFixed(2),"%","a")}
+        ${ro("현재 H₂",mH2.toFixed(1),"kg","m")}
+        ${ro("화학열",Qchem.toFixed(1),"GJ","a")}
+        ${ro("등가 붕괴열",(Qchem*1e9/(0.006*S.P*1e6)/60).toFixed(0),"분","v")}
+      </div>
+      <div class="alarm-bar show warn" style="margin-top:9px">
+        <b>흔한 오해 정정</b> — "반응열 190 kJ/mol"은 <span data-tip="dh190">Baker–Just 활성화에너지</span>(45,500 cal/mol)입니다.
+        실제 반응 엔탈피는 약 <b>617 kJ/mol-Zr</b>로 3.2배 큽니다. 혼동하면 온도폭주 시각을 비보수적으로 지연 예측합니다.
+      </div>
+      <canvas id="h2Bar" style="margin-top:9px"></canvas>`,{tip:"zrox"})}
+    ${card("격납건물 수소 농도와 연소 영역","COMBUSTION",`
+      <div class="ros">
+        ${ro("H₂ 체적분율",vp.toFixed(2),"vol %",vp>10?"m":vp>4?"a":"g")}
+        ${ro("자유체적",(S.Vcont/1000).toFixed(0),"천 m³","c")}
+        ${ro("연소하한 LFL","4.0","vol %","a")}
+        ${ro("규제 기준","10.0","vol % (50.44)","m")}
+      </div>
+      <canvas id="h2Shap" style="margin-top:9px"></canvas>
+      <div class="legend">
+        <span><i style="background:${cvar('--ok')}"></i>불연 (LFL 미만)</span>
+        <span><i style="background:${cvar('--amber')}"></i>폭연 가능</span>
+        <span><i style="background:${cvar('--mag')}"></i>DDT 가능 (≥10%)</span>
+        <span><i style="background:${cvar('--vio')}"></i>수증기 불활성화</span>
+      </div>
+      <div class="row" style="margin-top:9px">
+        <label class="chk"><input type="checkbox" ${S.parOn?'checked':''} onchange="S.parOn=this.checked;render()"> PAR (피동촉매재결합기)</label>
+        <label class="chk"><input type="checkbox" ${S.igniterOn?'checked':''} onchange="S.igniterOn=this.checked;render()"> 수소 점화기</label>
+      </div>
+      ${slider('Vcont','격납건물 자유체적',40000,120000,1000,v=>(v/1000).toFixed(0)+' 천 m³','h2limit',"render()")}
+      <p class="note">100% 산화 시 대형 건식 격납건물(80,000 m³)에서도 <b>15 vol%</b>가 되어 규제 기준을 초과합니다.
+      따라서 실제 설계는 PAR·점화기로 능동/피동 제거하거나(BWR Mark I/II는) 질소 불활성화를 채택합니다.</p>`,{tip:"h2limit"})}
+  </div>
+  <div class="grid g3">
+    ${card("발생원 분해","SOURCES",`
+      <canvas id="h2Src"></canvas>
+      <table style="margin-top:8px"><tbody>
+      <tr><td>Zircaloy 산화</td><td class="n" style="color:${cvar('--mag')}">지배적</td><td style="font-size:10px;color:var(--tx3)">in-vessel</td></tr>
+      <tr><td>B₄C 산화</td><td class="n">CO 동반</td><td style="font-size:10px;color:var(--tx3)">BWR 제어블레이드</td></tr>
+      <tr><td>스테인리스강 산화</td><td class="n">느림</td><td style="font-size:10px;color:var(--tx3)">in-vessel 후기</td></tr>
+      <tr><td>MCCI</td><td class="n">H₂ + CO</td><td style="font-size:10px;color:var(--tx3)">ex-vessel</td></tr>
+      <tr><td>물 방사분해</td><td class="n">O₂ 동반</td><td style="font-size:10px;color:var(--tx3)">장기</td></tr>
+      <tr><td>재침수</td><td class="n" style="color:${cvar('--amber')}">2차 pulse</td><td style="font-size:10px;color:var(--tx3)">임의</td></tr>
+      </tbody></table>
+      <p class="note"><b>재침수의 역설</b>: 냉각을 회복시키지만 동시에 고온 미산화 Zr에 수증기를 공급하여
+      급격한 2차 수소 pulse와 FP 재이동을 일으킵니다. 완화조치가 일시적으로 선원항을 증가시키는 비단조 거동입니다.</p>`)}
+    ${card("산화분율 → H₂ · 화학열","PARAMETRIC",`
+      <div class="scroll" style="max-height:200px"><table><thead><tr><th>산화분율</th><th class="n">H₂ kg</th><th class="n">화학열 GJ</th><th class="n">등가 붕괴열</th><th class="n">vol %</th></tr></thead><tbody>
+      ${[0.05,0.1,0.2,0.3,0.5,0.75,1.0].map(f=>{
+        const H2=f*maxH2, Q=f*mZr*ENG.DH_STEAM/91.224e-3/1e9;
+        const v=ENG.h2Volpct(H2,S.Vcont,S.Tcont);
+        return `<tr><td>${(f*100).toFixed(0)} %</td><td class="n">${H2.toFixed(0)}</td><td class="n">${Q.toFixed(1)}</td>
+        <td class="n">${(Q*1e9/(0.006*S.P*1e6)/60).toFixed(0)} 분</td>
+        <td class="n" style="color:${v>10?cvar('--mag'):v>4?cvar('--amber'):cvar('--ok')}">${v.toFixed(1)}</td></tr>`;}).join('')}
+      </tbody></table></div>
+      <p class="note">화학열은 사고 30분 시점 붕괴열(${(ENG.decayHeat(1800,S.T0op)*S.P).toFixed(0)} MW)의
+      약 <b>${(maxH2/ENG.H2_PER_ZR*ENG.DH_STEAM/91.224e-3/(ENG.decayHeat(1800,S.T0op)*S.P*1e6)/60).toFixed(0)}분</b>치를
+      <i>수 분 만에</i> 투입합니다. 이것이 산화 개시 후 사고가 비가역화되는 정량적 이유입니다.</p>`)}
+    ${card("자체촉매 폭주 조건","RUNAWAY",`
+      <canvas id="h2Run"></canvas>
+      <div class="eq">ṁ_ox(T)·|ΔH|  >  P_d(t) + Q̇_loss(T)</div>
+      <p class="note">좌변은 e^(−Q/RT)로 <b>지수적</b>으로 증가하고 우변은 T⁴(복사)로만 증가합니다.
+      따라서 어떤 임계온도에서 반드시 좌변이 이깁니다. 그 교차점이 <b>약 1,100–1,200 ℃</b>입니다.</p>`)}
+  </div>`;
+  drawH2(m);
+};
+REDRAW.hydrogen=drawH2;
+function drawH2(root){
+  const h=stateAt(S.t), mZr=ENG.zrMass(S.nRod,S.od,S.th,S.Lact,S.rhoZr);
+  const bar=root.querySelector('#h2Bar');
+  if(bar){
+    const P=new Plot(bar,150,{m:{l:52,r:14,t:12,b:34},x0:0,x1:TEND/3600,
+      y0:0,y1:Math.max(60,Math.max(...HIST.map(x=>x.mH2))*1.15)});
+    P.grid(7,4,v=>v.toFixed(0)+'h',y=>y.toFixed(0));
+    const step=Math.max(1,Math.floor(HIST.length/600)), a=[];
+    for(let i=0;i<HIST.length;i+=step) a.push([HIST[i].t/3600,HIST[i].mH2]);
+    P.line(a,'--mag',2.2,null,true);
+    P.vline(S.t/3600,'--tx','현재');
+    if(S.refloodAt>0) P.vline(S.refloodAt/3600,'--cyan','재침수 → 2차 pulse');
+    P.axis("사고 개시 후 시간","H₂ 누적 kg");
+  }
+  const sh=root.querySelector('#h2Shap');
+  if(sh){
+    // 간이 Shapiro 영역도: x=H2 vol%, y=steam vol%
+    const {c,w}=fit(sh,210);
+    const L=44,R=w-14,T=12,B=176;
+    for(let px=L;px<R;px+=2) for(let py=T;py<B;py+=2){
+      const H2=(px-L)/(R-L)*30, ST_=(1-(py-T)/(B-T))*70;
+      const O2=(100-H2-ST_)*0.21;
+      let col;
+      if(ST_>55) col='rgba(155,140,240,.30)';
+      else if(O2<5) col='rgba(155,140,240,.22)';
+      else if(H2>=10) col='rgba(240,97,155,.34)';
+      else if(H2>=4) col='rgba(245,169,60,.28)';
+      else col='rgba(87,214,140,.16)';
+      c.fillStyle=col; c.fillRect(px,py,2,2);
+    }
+    c.strokeStyle=cvar('--rule2'); c.strokeRect(L,T,R-L,B-T);
+    c.font='9px '+cvar('--mono'); c.fillStyle=cvar('--tx3'); c.textAlign='center';
+    for(let i=0;i<=6;i++){ const v=i*5, X=L+(R-L)*v/30; c.fillText(v+'%',X,B+13); }
+    c.textAlign='right';
+    for(let i=0;i<=7;i++){ const v=i*10, Y=B-(B-T)*v/70; c.fillText(v+'%',L-5,Y+3); }
+    c.textAlign='center'; c.fillText('H₂ vol%',(L+R)/2,B+26);
+    c.save(); c.translate(11,(T+B)/2); c.rotate(-Math.PI/2); c.fillText('수증기 vol%',0,0); c.restore();
+    // 현재점
+    let mH2=h.mH2; if(S.parOn) mH2*=Math.exp(-Math.max(0,tSinceGap(S.t))*0.10);
+    const vp=ENG.h2Volpct(mH2,S.Vcont,S.Tcont), stm=clamp(h.uncov*45+8,0,70);
+    const X=L+(R-L)*clamp(vp,0,30)/30, Y=B-(B-T)*stm/70;
+    c.fillStyle=cvar('--ok'); c.beginPath(); c.arc(X,Y,5,0,7); c.fill();
+    c.strokeStyle='#fff'; c.lineWidth=1.5; c.stroke();
+    c.fillStyle=cvar('--ok'); c.font='9px '+cvar('--mono'); c.textAlign='left';
+    c.fillText(`현재 (${vp.toFixed(1)}%, ${stm.toFixed(0)}%)`,X+8,Y-4);
+  }
+  const src=root.querySelector('#h2Src');
+  if(src){
+    const P=new Plot(src,140,{m:{l:44,r:12,t:12,b:34},x0:-0.5,x1:3.5,y0:0,y1:100});
+    P.grid(3,4,i=>['Zr','B₄C','강재','MCCI'][Math.round(i)]||'',y=>y+'%');
+    [[0,82,'--mag'],[1,7,'--vio'],[2,4,'--cyan'],[3,7,'--amber']].forEach(d=>P.bars([[d[0],d[1]]],d[2],P.pw/4*0.5));
+    P.axis("","전형적 기여 비중 (개략)");
+  }
+  const run=root.querySelector('#h2Run');
+  if(run){
+    const P=new Plot(run,150,{m:{l:52,r:12,t:12,b:34},ylog:true,x0:900,x1:1800,y0:1,y1:1e5});
+    P.grid(6,5,v=>v.toFixed(0)+'℃',y=>sci(y,0));
+    const ox=[],dh=[],ls=[];
+    const Pd=stateAt(S.t).Pd/1e6;
+    for(let T=900;T<=1800;T+=10){
+      const Tk=T+273.15;
+      ox.push([T, 30*ENG.kpCP(Tk)/ENG.kpCP(1473)*100]);
+      dh.push([T, Pd]);
+      ls.push([T, 5.67e-8*0.7*900*(Math.pow(Tk,4))/1e6]);
+    }
+    P.line(ox,'--mag',2.4); P.line(dh,'--vio',2,[5,3]); P.line(ls,'--cyan',1.8,[3,3]);
+    P.vline(1200,'--amber','교차 ~1200℃');
+    P.vline(h.T-273,'--ok','현재');
+    P.label(P.m.l+8,P.m.t+12,'마젠타=산화발열  보라=붕괴열  시안=복사손실','--tx3');
+    P.axis("피복관 온도","열출력 MW (로그)");
+  }
+}
+
+/* ==========================================================================
+   TAB 6 — 선원항
+   ========================================================================== */
+RENDER.sourceterm=m=>{
+  const tg=tSinceGap(S.t), es=envSource(S.t);
+  const rows=Object.keys(GRP);
+  m.innerHTML=`${alarmBar()}
+  <div class="grid g23" style="margin-bottom:12px">
+    ${card("누적 방출분율 — 노심 → 격납건물","NUREG-1465",`
+      <div class="row" style="margin-bottom:8px">
+        <button class="pill ${S.type==='PWR'?'on':''}" onclick="S.type='PWR';refresh()">PWR (Table 3.13)</button>
+        <button class="pill ${S.type==='BWR'?'on':''}" onclick="S.type='BWR';refresh()">BWR (Table 3.12)</button>
+        <button class="pill ${S.type==='DBA'?'on':''}" onclick="S.type='DBA';refresh()">RG 1.183 DBA</button>
+      </div>
+      <canvas id="stCurve"></canvas>
+      <div class="legend">${rows.map(g=>`<span><i style="background:${cvar(GRP[g].c)}"></i>${GRP[g].n.split(' ')[0]}</span>`).join('')}</div>
+      <p class="note"><b>이 표는 환경방출분율이 아닙니다.</b> 격납건물 누설·우회, spray, pool scrubbing, 필터, 침착이 추가로 곱해집니다.
+      NRC 스스로 이 값들을 "대표적·전형적"이라 명시하며 포락값도 특정 시퀀스도 아닙니다.</p>`,{tip:"srcterm"})}
+    ${card("전달함수 — 격납건물이 실제 방출을 지배한다","TRANSFER",`
+      <div class="eq">Q_env = I₀·(dF/dt)·T_RCS·T_cont·e^(−λt) + Q_bypass</div>
+      ${slider('DFspray','격납건물 살수 DF',1,500,1,v=>v.toFixed(0)+'×',null,"render()")}
+      ${slider('DFpool','억제수조 DF',1,200,1,v=>v.toFixed(0)+'×',null,"render()")}
+      ${slider('DFfilter','ESF 필터 DF',1,100,1,v=>v.toFixed(0)+'×',null,"render()")}
+      ${slider('bypass','격납건물 우회분율',0,0.05,0.0005,v=>(v*100).toFixed(2)+' %',null,"render()")}
+      ${slider('leakRate','격납건물 누설률',0.05,50,0.05,v=>v.toFixed(2)+' %/day',null,"render()")}
+      <div class="alarm-bar show ${S.bypass>0.01?'crit':'good'}" style="margin-top:8px">
+        유효 DF = 1/(1/DF + bypass) = <b>${transferDF('HA').toFixed(1)}×</b> —
+        ${S.bypass>0.001?`우회 ${(S.bypass*100).toFixed(2)}%가 DF 상한을 <b>${(1/S.bypass).toFixed(0)}×</b>로 묶습니다.`:'우회가 없으면 DF가 그대로 작동합니다.'}
+      </div>
+      <p class="note"><b>희가스에는 어떤 DF도 적용되지 않습니다.</b> 슬라이더를 아무리 올려도 희가스 방출은 줄지 않습니다 —
+      이것이 희가스를 1차 사고 지표로 쓰는 물리적 이유입니다.</p>`)}
+  </div>
+  <div class="grid g2">
+    ${card("현재 방출 상태","CURRENT RELEASE",`
+      <div class="scroll" style="max-height:280px"><table><thead><tr>
+        <th>화학군</th><th>원소</th><th class="n">V지수</th><th class="n">노심→격납 %</th>
+        <th class="n">유효 DF</th><th class="n">환경 %</th><th class="n">환경 방출 Bq</th></tr></thead><tbody>
+        ${rows.map(g=>{
+          const nucs=INV.filter(n=>n.gr===g), tot=nucs.reduce((a,b)=>a+b.a,0);
+          return `<tr>
+          <td style="color:${cvar(GRP[g].c)};font-weight:600">${GRP[g].n.split(' ')[0]}</td>
+          <td style="font-size:10px;color:var(--tx3)">${GRP[g].el}</td>
+          <td class="n">${GRP[g].v}</td>
+          <td class="n">${(es[g].core*100).toFixed(2)}</td>
+          <td class="n">${g==='NG'?'—':transferDF(g).toFixed(1)+'×'}</td>
+          <td class="n" style="color:${cvar(GRP[g].c)}">${(es[g].env*100).toFixed(4)}</td>
+          <td class="n">${fmtBq(tot*es[g].env)}</td></tr>`;}).join('')}
+      </tbody></table></div>
+      <canvas id="stStack" style="margin-top:9px"></canvas>`)}
+    ${card("실제 사고 검증 — 체르노빌 환경방출분율","VALIDATION",`
+      <canvas id="stChern"></canvas>
+      <p class="note">축이 완전히 다른 세 데이터가 동일한 서열을 줍니다:
+      정상운전 탈출률상수(40,625:1) → 중대사고 방출분율(200:1) → 체르노빌 실측(29:1).
+      <b>휘발성은 사고 특유 현상이 아니라 연료 격자 내 이동성의 물성</b>이며, 사고는 서열을 유지한 채 전 구간을 위로 밀어 올립니다.</p>
+      <p class="note">체르노빌의 난융성 핵종 3.5%는 <b>화학적 휘발이 아니라 연료의 기계적 파편화</b>(약 6 t 방출)입니다.
+      경수로 중대사고에 그대로 적용해서는 안 됩니다.</p>`)}
+  </div>`;
+  drawST(m);
+};
+REDRAW.sourceterm=drawST;
+function drawST(root){
+  const tg=tSinceGap(S.t);
+  const cv=root.querySelector('#stCurve');
+  if(cv){
+    const tot=ST[S.type].dur.reduce((a,b)=>a+b,0);
+    const P=new Plot(cv,250,{m:{l:52,r:14,t:14,b:36},x0:0,x1:Math.max(tot,1),y0:0,y1:1.05});
+    P.grid(7,5,v=>v.toFixed(1)+'h',y=>(y*100).toFixed(0)+'%');
+    Object.keys(GRP).forEach(g=>{
+      const pts=[]; for(let t=0;t<=tot;t+=tot/300) pts.push([t,ENG.cumFrac(g,t,S.type)]);
+      P.line(pts,GRP[g].c,g==='NG'||g==='HA'||g==='AM'?2.4:1.6);
+    });
+    let t0=0; ST[S.type].dur.forEach((d,i)=>{ if(d>0){ P.vline(t0,'--rule2',PHASE[i]); t0+=d; } });
+    if(tg>=0) P.vline(tg,'--tx','현재 t+'+tg.toFixed(2)+'h');
+    P.axis("gap release 개시 후 시간","초기 노심재고 대비 누적분율");
+  }
+  const sk=root.querySelector('#stStack');
+  if(sk){
+    const es=envSource(S.t);
+    const P=new Plot(sk,140,{m:{l:52,r:12,t:12,b:34},ylog:true,y0:1e-6,y1:1.5,x0:-0.6,x1:7.4});
+    P.grid(0,6,null,y=>sci(y,0));
+    Object.keys(GRP).forEach((g,i)=>{
+      P.bars([[i-0.16,Math.max(es[g].core,1e-6)]],GRP[g].c,P.pw/8*0.3);
+      P.bars([[i+0.16,Math.max(es[g].env,1e-6)]],'--tx3',P.pw/8*0.3);
+      P.label(P.px(i),P.m.t+P.ph+13,GRP[g].n.split(' ')[0].slice(0,4),'--tx3','center',8);
+    });
+    P.label(P.m.l+8,P.m.t+12,'색=노심→격납건물   회색=환경 (전달함수 적용 후)','--tx3');
+  }
+  const ch=root.querySelector('#stChern');
+  if(ch){
+    const d=[['희가스',100,1.0],['I',55,0.75],['Cs',30,0.75],['Te',42,0.305],['Ba/Sr',5,0.12],['난융성',3.5,0.005]];
+    const P=new Plot(ch,190,{m:{l:52,r:12,t:12,b:40},ylog:true,y0:0.2,y1:150,x0:-0.6,x1:5.5});
+    P.grid(0,5,null,y=>y+'%');
+    d.forEach((r,i)=>{
+      P.bars([[i-0.18,r[1]]],'--mag',P.pw/6*0.34);
+      P.bars([[i+0.18,r[2]*100]],'--cyan',P.pw/6*0.34);
+      P.label(P.px(i),P.m.t+P.ph+14,r[0],'--tx3','center',9);
+    });
+    P.label(P.m.l+8,P.m.t+12,'마젠타=체르노빌 실측 환경방출  시안=NUREG-1465 노심→격납건물','--tx3');
+    P.axis("","방출분율 % (로그)");
+  }
+}
+
+/* ==========================================================================
+   TAB 7 — 대기확산 지도
+   ========================================================================== */
+let dispNuc="I-131", dispView="plan";
+RENDER.dispersion=m=>{
+  const cq=ENG.chiQ(S.dist,0,0,S.Hstack,S.windU,S.stab,0,S.rain*1e-4,S.vd);
+  const q=totalRelease(S.t);
+  const n=INV[NUCI[dispNuc]];
+  const qn=(()=>{ const e0=envSource(S.t),e1=envSource(S.t+60);
+    const d=(e1[n.gr].env-e0[n.gr].env)/60; return Math.max(0,n.a*d); })();
+  m.innerHTML=`
+  <div class="grid g23" style="margin-bottom:12px">
+    ${card("플룸 지도 — 지표 농도","GAUSSIAN PLUME",`
+      <div class="row" style="margin-bottom:8px">
+        <button class="pill ${dispView==='plan'?'on':''}" onclick="dispView='plan';render()">평면도 (x–y)</button>
+        <button class="pill ${dispView==='side'?'on':''}" onclick="dispView='side';render()">수직 단면 (x–z)</button>
+        <button class="pill ${dispView==='puff'?'on':''}" onclick="dispView='puff';render()">퍼프 이동 애니메이션</button>
+        <select style="max-width:130px" onchange="dispNuc=this.value;render()">
+          ${INV.filter(x=>x.a>1e13).map(x=>`<option ${x.nm===dispNuc?'selected':''}>${x.nm}</option>`).join('')}
+        </select>
+      </div>
+      <canvas id="dpMap"></canvas>
+      <div class="legend">
+        ${[0,1,2,3,4,5].map(i=>`<span><i style="background:${cvar('--hz'+i)}"></i>10^${i-4}</span>`).join('')}
+        <span style="color:var(--tx3)">상대 농도 (최대 대비)</span>
+      </div>
+      <p class="note">방출점은 좌측 원점입니다. 바람은 +x 방향. 안정도가 F(매우 안정)에 가까울수록 플룸이 좁고 진하게,
+      A(매우 불안정)일수록 넓고 옅게 퍼집니다. 고가방출(H&gt;0)에서는 <b>근거리 지표농도가 거의 0</b>이고 최대점이 수 km 밖에 생깁니다.</p>`,
+      {tip:"chiq"})}
+    ${card("기상 제어","METEOROLOGY",`
+      <div class="ctl"><label>대기안정도 (Pasquill)<b>${S.stab}</b></label>
+        <div class="row">${['A','B','C','D','E','F'].map(c=>`<button class="pill ${S.stab===c?'on':''}" onclick="S.stab='${c}';render()">${c}</button>`).join('')}</div>
+        <p class="note" style="margin-top:5px">${{A:'매우 불안정 — 강한 일사, 대류 활발',B:'불안정',C:'약간 불안정',
+          D:'중립 — 흐리거나 강풍',E:'약간 안정 — 야간',F:'매우 안정 — 야간 역전층, 최악'}[S.stab]}</p></div>
+      ${slider('windU','풍속 u',0.5,15,0.1,v=>v.toFixed(1)+' m/s',null,"render()")}
+      ${slider('Hstack','유효 방출고도 H',0,150,1,v=>v.toFixed(0)+' m',null,"render()")}
+      ${slider('rain','강수 세정 Λ',0,20,0.1,v=>(v*1e-4).toExponential(1)+' /s',null,"render()")}
+      ${slider('dist','평가 거리',200,50000,100,v=>v>=1000?(v/1000).toFixed(1)+' km':v+' m',null,"render()")}
+      <div class="ros" style="margin-top:9px">
+        ${ro("χ/Q",sci(cq,2),"s/m³","c")}
+        ${ro("총 방출률",q>0?fmtBq(q)+"/s":"0","","m")}
+        ${ro(dispNuc+" 농도",qn*cq>0?fmtBq(qn*cq):"0","/m³","a")}
+        ${ro("도달 시간",(S.dist/S.windU/60).toFixed(1),"분","v")}
+      </div>`)}
+  </div>
+  <div class="grid g3">
+    ${card("안정도별 χ/Q — 날씨만으로 수백 배","STABILITY SWEEP",`
+      <canvas id="dpStab"></canvas>
+      <p class="note">30 km에서 F등급은 A등급의 약 <b>687배</b>입니다.
+      "방출량 추정"과 "농도 예측"은 별개의 문제이며, 기상 불확실성이 선원항 불확실성을 압도하는 경우가 많습니다.</p>`)}
+    ${card("제거항 — 왜 반감기가 이동거리를 결정하지 않는가","DEPLETION",`
+      <canvas id="dpDep"></canvas>
+      <p class="note">¹³⁵Xe(9.14 h)는 100 km에서 <b>66%</b>만 남지만 ¹³¹I(8 d)는 <b>98%</b> 남습니다.
+      그러나 요오드는 침적으로 제거되고 희가스는 되지 않습니다.
+      <b>이동거리 = 화학종 × 입경 × 기상 × 반감기</b>이며, 반감기는 그중 하나일 뿐입니다.</p>`)}
+    ${card("중력침강 — submicron은 떨어지지 않는다","SETTLING",`
+      <canvas id="dpSet"></canvas>
+      <p class="note">0.3 µm 에어로졸은 1 km 이동 중 <b>1.7 mm</b>만 낙하합니다. 이 영역에서는 Brownian 확산과 난류 전달이 지배합니다.
+      반면 10 µm 이상 연료파편은 근거리에 급속 침강합니다 — 체르노빌의 이중 로그정규 입경분포가 이 물리를 반영합니다.</p>`)}
+  </div>`;
+  drawDisp(m);
+};
+REDRAW.dispersion=drawDisp;
+function drawDisp(root){
+  const mp=root.querySelector('#dpMap');
+  if(mp){
+    const {c,w}=fit(mp,300);
+    const L=52,R=w-14,T=14,B=262;
+    const xmax=S.dist*2.2, ymax=xmax*0.42;
+    const nx=Math.min(220,Math.floor((R-L)/3)), ny=Math.min(120,Math.floor((B-T)/3));
+    const cw=(R-L)/nx, chh=(B-T)/ny;
+    let vals=[], mx=0;
+    for(let i=0;i<nx;i++){
+      vals[i]=[];
+      for(let j=0;j<ny;j++){
+        const X=(i+0.5)/nx*xmax;
+        let v;
+        if(dispView==='side'){
+          const Z=(1-(j+0.5)/ny)*Math.max(300,S.Hstack*3.2);
+          v=ENG.chiQ(X,0,Z,S.Hstack,S.windU,S.stab,0,S.rain*1e-4,S.vd);
+        } else {
+          const Yv=((j+0.5)/ny-0.5)*2*ymax;
+          let t0=X/S.windU;
+          if(dispView==='puff'){
+            const age=(S.t%3600)/1;   // 퍼프 나이
+            const front=age*S.windU;
+            if(X>front||X<front-S.windU*900) { vals[i][j]=0; continue; }
+          }
+          v=ENG.chiQ(X,Yv,0,S.Hstack,S.windU,S.stab,0,S.rain*1e-4,S.vd);
+        }
+        vals[i][j]=v; if(v>mx)mx=v;
+      }
+    }
+    for(let i=0;i<nx;i++)for(let j=0;j<ny;j++){
+      const r=vals[i][j]/(mx||1);
+      if(r<1e-5) continue;
+      const lv=clamp(Math.log10(r)+5,0,5);
+      c.fillStyle=hzColor(lv);
+      c.globalAlpha=clamp(0.18+lv/5*0.8,0,1);
+      c.fillRect(L+i*cw,T+j*chh,cw+0.6,chh+0.6);
+    }
+    c.globalAlpha=1;
+    c.strokeStyle=cvar('--rule2'); c.strokeRect(L,T,R-L,B-T);
+    // 방출점 & 발전소
+    const sy=dispView==='side'?B-(B-T)*S.Hstack/Math.max(300,S.Hstack*3.2):(T+B)/2;
+    c.fillStyle=cvar('--ok'); c.beginPath(); c.arc(L,sy,5,0,7); c.fill();
+    c.font='9px '+cvar('--mono'); c.textAlign='left'; c.fillText('방출점 H='+S.Hstack+'m',L+8,sy-6);
+    // 거리 링/눈금
+    c.fillStyle=cvar('--tx3'); c.textAlign='center';
+    for(let i=1;i<=5;i++){ const X=L+(R-L)*i/5, dkm=xmax*i/5/1000;
+      c.fillText(dkm.toFixed(1)+'km',X,B+13); }
+    if(dispView!=='side'){
+      c.textAlign='right';
+      for(let i=0;i<=4;i++){ const Y=T+(B-T)*i/4, yv=(0.5-i/4)*2*ymax/1000;
+        c.fillText(yv.toFixed(1)+'km',L-5,Y+3); }
+      // EPZ 링
+      [3000,10000,30000].forEach(rr=>{ if(rr<xmax){ const X=L+(R-L)*rr/xmax;
+        c.strokeStyle='rgba(240,97,155,.35)'; c.setLineDash([3,3]); c.beginPath();
+        c.moveTo(X,T); c.lineTo(X,B); c.stroke(); c.setLineDash([]);
+        c.fillStyle='rgba(240,97,155,.7)'; c.textAlign='left'; c.fillText((rr/1000)+'km',X+3,T+10); }});
+    }
+    // 평가점
+    const px=L+(R-L)*clamp(S.dist/xmax,0,1);
+    c.strokeStyle=cvar('--cyan'); c.lineWidth=1.6; c.setLineDash([4,3]);
+    c.beginPath(); c.moveTo(px,T); c.lineTo(px,B); c.stroke(); c.setLineDash([]);
+    c.fillStyle=cvar('--cyan'); c.textAlign='center'; c.fillText('평가점',px,T+10);
+    c.textAlign='center'; c.fillStyle=cvar('--tx3');
+    c.fillText(dispView==='side'?'풍하거리 (수직단면)':'풍하거리 (평면도, 바람 →)',(L+R)/2,B+26);
+  }
+  const st=root.querySelector('#dpStab');
+  if(st){
+    const P=new Plot(st,175,{m:{l:56,r:12,t:12,b:34},xlog:true,ylog:true,x0:200,x1:50000,y0:1e-9,y1:1e-2});
+    P.grid(5,7,v=>v>=1000?(v/1000)+'km':v+'m',y=>sci(y,0));
+    const cols={A:'--hz1',B:'--hz2',C:'--hz3',D:'--cyan',E:'--hz4',F:'--mag'};
+    'ABCDEF'.split('').forEach(cl=>{
+      const pts=[]; for(let e=Math.log10(200);e<=Math.log10(50000);e+=0.04){const x=Math.pow(10,e);
+        pts.push([x,Math.max(ENG.chiQ(x,0,0,S.Hstack,S.windU,cl,0,0,0),1e-12)]);}
+      P.line(pts,cols[cl],cl===S.stab?2.6:1.3);
+    });
+    P.vline(S.dist,'--tx','평가점');
+    P.label(P.m.l+8,P.m.t+12,'굵은 선 = 현재 안정도 '+S.stab,'--tx3');
+    P.axis("풍하거리","χ/Q (s/m³)");
+  }
+  const dp=root.querySelector('#dpDep');
+  if(dp){
+    const P=new Plot(dp,175,{m:{l:52,r:12,t:12,b:34},xlog:true,x0:1000,x1:5e5,y0:0,y1:1.05});
+    P.grid(5,5,v=>(v/1000)+'km',y=>(y*100).toFixed(0)+'%');
+    [["I-131",8.0252*D,'--amber'],["Xe-133",5.2475*D,'--cyan'],["Xe-135",9.14*H,'--vio'],
+     ["I-132",2.295*H,'--mag'],["Kr-87",76.3*60,'--ok']].forEach(n=>{
+      const pts=[]; for(let e=3;e<=Math.log10(5e5);e+=0.03){const x=Math.pow(10,e);
+        pts.push([x,Math.exp(-lam(n[1])*x/5)]);}
+      P.line(pts,n[2],2);
+    });
+    P.label(P.m.l+8,P.m.t+12,'u=5 m/s 붕괴 잔존율','--tx3');
+    P.axis("풍하거리","잔존 분율");
+  }
+  const se=root.querySelector('#dpSet');
+  if(se){
+    const P=new Plot(se,175,{m:{l:56,r:12,t:12,b:34},xlog:true,ylog:true,x0:0.05,x1:50,y0:1e-7,y1:1e-1});
+    P.grid(5,6,v=>v+'µm',y=>sci(y,0));
+    const pts=[]; for(let e=Math.log10(0.05);e<=Math.log10(50);e+=0.04){const d=Math.pow(10,e);
+      pts.push([d,ENG.vSettle(d,2000)]);}
+    P.line(pts,'--vio',2.4);
+    P.hline(5e-3,'--amber','전형 v_d (I₂)');
+    P.vline(1,'--rule2','1 µm');
+    P.axis("입자 직경","중력침강속도 m/s");
+  }
+}
+function hzColor(lv){ return cvar('--hz'+clamp(Math.round(lv),0,5)); }
+
+/* ==========================================================================
+   TAB 8 — 감마 분광 시뮬레이터
+   ========================================================================== */
+let specNucs={"I-131":1,"Cs-137":1,"Cs-134":0.4,"Xe-133":0.6,"Co-60":0}, specLog=true;
+RENDER.spectrum=m=>{
+  m.innerHTML=`
+  <div class="grid g23" style="margin-bottom:12px">
+    ${card("감마 스펙트럼 — 검출기가 세상을 보는 방식","GAMMA SPECTROMETRY",`
+      <div class="row" style="margin-bottom:8px">
+        ${['HPGe','LaBr3','CZT','NaI','Plastic'].map(d=>`<button class="pill ${S.det===d?'on':''}" onclick="S.det='${d}';render()">${d}</button>`).join('')}
+        <button class="pill ${specLog?'on':''}" onclick="specLog=!specLog;render()">로그 세로축</button>
+      </div>
+      <canvas id="spMain"></canvas>
+      <p class="note">동일한 시료, 동일한 핵종인데 <b>검출기만 바꾸면 완전히 다른 스펙트럼</b>이 됩니다.
+      HPGe는 ³⁶⁴ keV(¹³¹I)와 ⁶⁶² keV(¹³⁷Cs)를 바늘처럼 분리하지만, NaI는 뭉개고, 플라스틱은 봉우리 자체가 없습니다.
+      <span data-tip="fwhm">에너지 분해능</span>이 정량분석의 가능 여부를 결정합니다.</p>
+      <div class="legend" id="spLeg"></div>`,{tip:"fwhm"})}
+    ${card("시료 조성 · 측정 조건","SAMPLE",`
+      <h4 style="font-family:var(--mono);font-size:9px;letter-spacing:.14em;color:var(--tx3);margin:0 0 6px">핵종 혼합비</h4>
+      ${Object.keys(specNucs).map(n=>`<div class="ctl"><label>${n}<b>${specNucs[n].toFixed(2)}</b></label>
+        <input type="range" min="0" max="2" step="0.02" value="${specNucs[n]}"
+          oninput="specNucs['${n}']=+this.value;drawSpec(document.getElementById('main'))"></div>`).join('')}
+      <div class="row" style="margin-bottom:9px">
+        <button class="pill" onclick="loadSpecPreset('accident')">사고 plume</button>
+        <button class="pill" onclick="loadSpecPreset('normal')">정상 배출</button>
+        <button class="pill" onclick="loadSpecPreset('crud')">부식생성물</button>
+        <button class="pill" onclick="loadSpecPreset('old')">30년 경과 낙진</button>
+      </div>
+      ${slider('cnts','총 계수 (통계)',1e3,1e7,1e3,v=>sci(v,1),null,"drawSpec(document.getElementById('main'))")}
+      ${slider('bkg','ROI 배경계수 B',1,400,1,v=>v.toFixed(0),null,"render()")}
+      ${slider('eps','전에너지 피크효율 ε',0.005,0.6,0.005,v=>(v*100).toFixed(1)+' %',null,"render()")}
+      ${slider('sampV','채취 공기량 V',10,20000,10,v=>v.toFixed(0)+' m³',null,"render()")}
+      ${slider('live','계수시간 t_c',60,86400,60,v=>fmtT(v),null,"render()")}`)}
+  </div>
+  <div class="grid g2">
+    ${card("최소검출가능농도 MDA","DETECTION LIMIT",`
+      <div class="eq">MDA = (2.71 + 4.65√B) / (ε · P_γ · η · V · t_c)</div>
+      <div class="scroll" style="max-height:230px"><table><thead><tr>
+        <th>핵종</th><th class="n">γ keV</th><th class="n">P_γ %</th><th class="n">MDA mBq/m³</th><th class="n">¹³¹I 대비</th></tr></thead><tbody>
+        ${["I-131","Cs-137","Xe-133","Kr-85","Xe-135","Ce-144","Sr-90"].map(nm=>{
+          const n=INV[NUCI[nm]]; if(!n) return '';
+          if(!n.ig) return `<tr><td>${nm}</td><td class="n">—</td><td class="n">순수 β</td><td class="n" colspan="2" style="color:${cvar('--mag')}">감마분광 불가 → 방사화학분리 + β 계수</td></tr>`;
+          const v=ENG.mda(S.bkg,S.eps,n.ig,1,S.sampV,S.live)*1000;
+          const ref=ENG.mda(S.bkg,S.eps,0.815,1,S.sampV,S.live)*1000;
+          return `<tr><td>${nm}</td><td class="n">${n.eg.toFixed(1)}</td><td class="n">${(n.ig*100).toFixed(3)}</td>
+          <td class="n" style="color:${cvar('--cyan')}">${v.toFixed(4)}</td>
+          <td class="n" style="color:${v/ref>10?cvar('--mag'):cvar('--tx2')}">${(v/ref).toFixed(1)}×</td></tr>`;}).join('')}
+      </tbody></table></div>
+      <div class="alarm-bar show warn" style="margin-top:8px">
+        <b>⁸⁵Kr은 구조적으로 감마분광에 부적합합니다.</b> P_γ = 0.434 %로 ¹³¹I 대비 <b>188배</b> 열위 —
+        장비를 바꾸는 게 아니라 <b>기법 자체</b>(저배경 β 계수 / LSC)를 바꿔야 합니다.
+      </div>`,{tip:"mda"})}
+    ${card("MDA 설계 규칙","SCALING",`
+      <canvas id="spMda"></canvas>
+      <p class="note"><b>규칙 1</b> MDA ∝ 1/(V·t_c) → 채취량 10배 = MDA 10배 개선<br>
+      <b>규칙 2</b> MDA ∝ √B → 배경 4배 감소 = MDA 2배 개선 (투자 효율은 채취량보다 낮음)<br>
+      <b>규칙 3</b> MDA ∝ 1/P_γ → 핵자료가 물리적 한계를 만든다</p>
+      <p class="note">MDA는 <b>검출기 고유상수가 아니라 측정시스템 특성</b>입니다.
+      실제로는 자기흡수(특히 81 keV ¹³³Xe), coincidence summing, blank, 채취손실이 추가됩니다.</p>`)}
+  </div>`;
+  drawSpec(m);
+};
+REDRAW.spectrum=drawSpec;
+function loadSpecPreset(p){
+  if(p==='accident') specNucs={"I-131":1.0,"Cs-137":0.35,"Cs-134":0.3,"Xe-133":1.4,"Co-60":0};
+  if(p==='normal')   specNucs={"I-131":0.02,"Cs-137":0.01,"Cs-134":0,"Xe-133":0.9,"Co-60":0.05};
+  if(p==='crud')     specNucs={"I-131":0,"Cs-137":0.02,"Cs-134":0,"Xe-133":0,"Co-60":1.0};
+  if(p==='old')      specNucs={"I-131":0,"Cs-137":1.0,"Cs-134":0.001,"Xe-133":0,"Co-60":0.02};
+  render();
+}
+function drawSpec(root){
+  const cv=root.querySelector('#spMain'); if(!cv) return;
+  const NCH=1024, Emax=1600;
+  const spec=new Float64Array(NCH);
+  const lines=[];
+  const extra={"Co-60":[[1173.228,0.9985],[1332.492,0.9998]]};
+  Object.keys(specNucs).forEach(nm=>{
+    const amp=specNucs[nm]; if(amp<=0) return;
+    if(extra[nm]) extra[nm].forEach(l=>lines.push([l[0],l[1]*amp,nm]));
+    const n=INV[NUCI[nm]]; if(!n||!n.ig) return;
+    lines.push([n.eg,n.ig*amp,nm]);
+    if(nm==="Cs-134") lines.push([795.864,0.8546*amp,nm]);
+    if(nm==="I-131") lines.push([636.989,0.0716*amp,nm],[284.305,0.0612*amp,nm]);
+    if(nm==="Xe-133") lines.push([30.9,0.45*amp,nm]);
+  });
+  // 컴프턴 연속 + 광전피크
+  lines.forEach(([E,I,nm])=>{
+    const s=ENG.fwhm(E,S.det)/2.355;
+    const ce=E/(1+2*E/511);           // 컴프턴 에지
+    const peakEff=S.det==='HPGe'?0.30:S.det==='NaI'?0.45:S.det==='LaBr3'?0.42:S.det==='CZT'?0.25:0.0;
+    for(let i=0;i<NCH;i++){
+      const e=i/NCH*Emax;
+      // 광전피크
+      const g=Math.exp(-Math.pow(e-E,2)/(2*s*s));
+      spec[i]+=I*peakEff*g/(s*2.5);
+      // 컴프턴 연속
+      if(e<ce) spec[i]+=I*(1-peakEff)*0.9*(0.35+0.65*Math.pow(e/ce,1.5))/Emax*2.2;
+      // 후방산란
+      const bs=E-ce, sb=s*2.4;
+      if(bs>20) spec[i]+=I*(1-peakEff)*0.25*Math.exp(-Math.pow(e-bs,2)/(2*sb*sb))/(sb*2.5);
+    }
+  });
+  // 배경 + 통계
+  let sum=0; for(let i=0;i<NCH;i++){ spec[i]+=0.0006*Math.exp(-i/NCH*2.2); sum+=spec[i]; }
+  const scale=S.cnts/(sum||1);
+  const rng=mulberry32(12345);
+  const obs=new Float64Array(NCH);
+  for(let i=0;i<NCH;i++){ const mu=spec[i]*scale; obs[i]=Math.max(0,mu+Math.sqrt(Math.max(mu,1))*gauss(rng)); }
+  const ymax=Math.max(...obs)*1.25;
+  const P=new Plot(cv,300,{m:{l:58,r:14,t:14,b:36},x0:0,x1:Emax,
+    y0:specLog?0.5:0,y1:specLog?Math.max(ymax,10):ymax,ylog:specLog});
+  P.grid(8,6,v=>v.toFixed(0),y=>specLog?sci(y,0):fmtN(y));
+  const pts=[]; for(let i=0;i<NCH;i++) pts.push([i/NCH*Emax,Math.max(obs[i],specLog?0.5:0)]);
+  P.line(pts,'--cyan',1.2);
+  // 참조선
+  const cols={"I-131":'--amber',"Cs-137":'--mag',"Cs-134":'--vio',"Xe-133":'--ok',"Co-60":'--hz4'};
+  lines.filter(l=>l[1]>0.05).forEach(([E,I,nm])=>P.vline(E,cols[nm]||'--tx3',nm+' '+E.toFixed(0)));
+  P.label(P.m.l+P.pw-4,P.m.t+13,`${S.det}  FWHM@662 = ${ENG.fwhm(662,S.det).toFixed(1)} keV (${(ENG.fwhm(662,S.det)/662*100).toFixed(2)}%)`,'--tx','right');
+  P.axis("에너지 (keV)","계수 / 채널"+(specLog?" (로그)":""));
+  const leg=root.querySelector('#spLeg');
+  if(leg) leg.innerHTML=Object.keys(specNucs).filter(n=>specNucs[n]>0)
+    .map(n=>`<span><i style="background:${cvar(cols[n]||'--tx3')}"></i>${n}</span>`).join('')+
+    `<span style="color:var(--tx3)">FWHM ∝ √E, 컴프턴 연속·후방산란 포함</span>`;
+  // MDA scaling
+  const md=root.querySelector('#spMda');
+  if(md){
+    const P2=new Plot(md,180,{m:{l:58,r:12,t:12,b:34},xlog:true,ylog:true,x0:10,x1:2e4,y0:1e-5,y1:1e1});
+    P2.grid(5,6,v=>v+'m³',y=>sci(y,0));
+    [[3600,'--cyan','1 h'],[86400,'--amber','24 h'],[600,'--vio','10 min']].forEach(t=>{
+      const pts=[]; for(let e=1;e<=Math.log10(2e4);e+=0.05){const V=Math.pow(10,e);
+        pts.push([V,ENG.mda(S.bkg,S.eps,0.815,1,V,t[0])*1000]);}
+      P2.line(pts,t[1],2);
+    });
+    P2.dot(S.sampV,ENG.mda(S.bkg,S.eps,0.815,1,S.sampV,S.live)*1000,'--ok',4.5);
+    P2.label(P2.m.l+8,P2.m.t+12,'¹³¹I 기준. 시안=1h 앰버=24h 보라=10min','--tx3');
+    P2.axis("채취 공기량","MDA (mBq/m³)");
+  }
+}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);
+  t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function gauss(rng){ let u=0,v=0; while(!u)u=rng(); while(!v)v=rng();
+  return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
+
+/* ==========================================================================
+   TAB 9 — 검출기 물리 (방사선 종류 × 에너지 × 대상체 × 장비 설정)
+   ========================================================================== */
+let scopeT=0;
+RENDER.detector=m=>{
+  const reg=ENG.gasRegion(S.gasV), gain=ENG.gasGain(S.gasV,S.gasP);
+  const rad={alpha:{n:"알파 α",m:4.0026,q:2,c:'--mag'},beta:{n:"베타 β⁻",m:5.486e-4,q:1,c:'--cyan'},
+             gamma:{n:"감마 γ",m:0,q:0,c:'--amber'},neutron:{n:"중성자 n",m:1.0087,q:0,c:'--vio'}}[S.radType];
+  const mu=ENG.mu(S.radE,S.target);
+  m.innerHTML=`
+  <div class="grid g23" style="margin-bottom:12px">
+    ${card("오실로스코프 — 장비 설정이 파형을 어떻게 바꾸는가","PULSE SHAPE",`
+      <canvas id="dtScope"></canvas>
+      <div class="legend">
+        <span><i style="background:${cvar('--tx3')}"></i>검출기 전류 (delta-like)</span>
+        <span><i style="background:${cvar('--cyan')}"></i>전치증폭기 출력 (CR 적분)</span>
+        <span><i style="background:${cvar('--amber')}"></i>성형증폭기 출력 (CR-RC^n)</span>
+        <span><i style="background:${cvar('--mag')}"></i>잡음 포함 실제 신호</span>
+      </div>
+      <p class="note">전치증폭기는 전하를 적분해 계단(step)을 만들고, 성형증폭기는 그것을 반가우시안으로 다듬습니다.
+      <span data-tip="shaping">성형시간 τ</span>를 줄이면 잡음이 늘고, 늘리면 pile-up이 늘어납니다 — 최적점이 존재합니다.</p>
+      <canvas id="dtNoise" style="margin-top:9px"></canvas>
+      <p class="note">ENC² = <b>a·C²/τ</b>(직렬/전압잡음) + <b>b·τ</b>(병렬/전류잡음) + <b>c</b>(1/f).
+      곡선의 최저점이 최적 성형시간입니다. 고계수율에서는 pile-up 때문에 최적보다 짧게 설정하는 trade-off가 발생합니다.</p>`,
+      {tip:"shaping"})}
+    ${card("장비 설정","INSTRUMENT",`
+      <div class="ctl"><label>방사선 종류</label>
+      <div class="row">${Object.entries({alpha:'α',beta:'β',gamma:'γ',neutron:'n'}).map(([k,v])=>
+        `<button class="pill ${S.radType===k?'on':''}" onclick="S.radType='${k}';render()">${v}</button>`).join('')}</div></div>
+      ${slider('radE','입자 에너지',10,3000,10,v=>v>=1000?(v/1000).toFixed(2)+' MeV':v+' keV',null,"render()")}
+      <div class="ctl"><label>대상체 (검출 매질)</label>
+      <select onchange="S.target=this.value;render()">
+        ${['Ge','NaI','Si','Tissue','Air'].map(t=>`<option ${S.target===t?'selected':''}>${t}</option>`).join('')}
+      </select></div>
+      ${slider('biasHV','검출기 바이어스 전압',0,5000,10,v=>v+' V',null,"render()")}
+      ${slider('gasV','기체검출기 인가전압',0,1800,5,v=>v+' V','gasregion',"render()")}
+      ${slider('gasP','충전기체 압력',0.1,3,0.05,v=>v.toFixed(2)+' atm',null,"render()")}
+      ${slider('magB','자기장 B',0,2,0.01,v=>v.toFixed(2)+' T',null,"render()")}
+      ${slider('shaping','성형시간 τ',0.1,20,0.1,v=>v.toFixed(1)+' µs','shaping',"render()")}
+      ${slider('gain','증폭 이득',1,1000,1,v=>v.toFixed(0)+'×',null,"render()")}
+      ${slider('noise','잡음 수준',0.05,5,0.05,v=>v.toFixed(2)+'×',null,"render()")}`)}
+  </div>
+  <div class="grid g3">
+    ${card("기체검출기 6영역 — 같은 장치, 다른 전압","GAS REGIONS",`
+      <canvas id="dtGas"></canvas>
+      <div class="ros" style="margin-top:8px">
+        ${ro("현재 영역",reg.n.split(' ')[0],reg.n.split(' ').slice(1).join(' '),reg.r===4?"m":reg.r===2?"c":"a")}
+        ${ro("기체증배 M",gain<1e4?gain.toFixed(1):sci(gain,1),"","c")}
+      </div>
+      <p class="note">${['전압이 너무 낮아 이온쌍이 재결합합니다. 신호가 에너지에 비례하지 않습니다.',
+        '모든 1차 이온쌍이 수집되지만 증배는 없습니다(M=1). 고선량률 측정에 이상적입니다.',
+        '타운센드 눈사태로 M이 10²~10⁴. <b>에너지 정보가 보존</b>되어 분광이 가능합니다.',
+        '공간전하 효과로 비례성이 무너지기 시작합니다.',
+        'M≈10⁸로 포화. <b>에너지 정보를 완전히 잃고</b> 계수만 남습니다. 사장시간 보정이 필수입니다.',
+        '연속방전 — 검출기가 파괴될 수 있습니다.'][reg.r]}</p>`,{tip:"gasregion"})}
+    ${card("상호작용 — 에너지와 대상체가 결정한다","INTERACTION",`
+      <canvas id="dtMu"></canvas>
+      <p class="note">${S.target}에서 ${S.radE} keV: 광전 ${(mu.pe/mu.tot*100).toFixed(1)}%,
+      컴프턴 ${(mu.co/mu.tot*100).toFixed(1)}%, 쌍생성 ${(mu.pp/mu.tot*100).toFixed(1)}%.
+      광전효과는 Z⁴·⁵/E³로 급감하므로 <b>고Z 물질이 저에너지 감마에 압도적으로 유리</b>합니다.
+      이것이 Ge(Z=32)·NaI(I: Z=53)를 쓰는 이유입니다.</p>`)}
+    ${card("자기장 편향 · 비정","TRAJECTORY",`
+      <canvas id="dtTraj"></canvas>
+      <p class="note">${S.radType==='gamma'||S.radType==='neutron'
+        ?'감마·중성자는 전하가 없어 <b>자기장에 편향되지 않습니다</b>. 자기장 슬라이더를 올려도 직진합니다 — 이것이 β 스펙트로미터로 γ 배경을 분리하는 원리입니다.'
+        :`회전반경 r = p/(qB) = <b>${S.magB>0?ENG.gyro(S.radE,S.magB,rad.q,rad.m).toExponential(2)+' m':'∞ (B=0)'}</b>.
+          조직 내 β 비정 ≈ <b>${ENG.betaRange(S.radE/1000).toFixed(2)} mm</b>.`}</p>
+      <p class="note">α는 비정이 극히 짧아(공기 중 수 cm, 조직 수십 µm) <b>내부피폭에서만 문제</b>가 되며,
+      β는 표면선량, γ·n은 심부선량을 지배합니다.</p>`)}
+  </div>`;
+  drawDet(m);
+};
+REDRAW.detector=drawDet;
+function drawDet(root){
+  // --- 오실로스코프 ---
+  const sc=root.querySelector('#dtScope');
+  if(sc){
+    const P=new Plot(sc,240,{m:{l:52,r:14,t:14,b:34},x0:0,x1:60,y0:-0.25,y1:1.25});
+    P.grid(6,6,v=>v.toFixed(0)+'µs',y=>y.toFixed(2));
+    P.hline(0,'--rule2','');
+    const t0=5, tau=S.shaping, N=4;
+    const Q=clamp(S.radE/1000,0.01,3)*(S.radType==='alpha'?1.0:S.radType==='beta'?0.6:S.radType==='gamma'?0.8:0.4);
+    const gasG=Math.log10(Math.max(ENG.gasGain(S.gasV,S.gasP),1))/8;
+    const A=clamp(Q*(0.3+0.7*gasG)*(S.gain/300)*(0.4+0.6*clamp(S.biasHV/2500,0,1)),0.02,1.2);
+    // 검출기 전류 (짧은 delta)
+    const cur=[],pre=[],shp=[],noi=[];
+    const rng=mulberry32(777);
+    for(let t=0;t<=60;t+=0.06){
+      const u=t-t0;
+      cur.push([t, u>0&&u<0.35? A*2.6 : 0]);
+      const p = u>0? A*(1-Math.exp(-u/0.12))*Math.exp(-u/250) : 0;
+      pre.push([t,p]);
+      let s=0;
+      if(u>0){ const x=u/tau; s=A*Math.pow(x,N)*Math.exp(-x)*Math.pow(N/Math.E,-N)*1.0; }
+      shp.push([t,s]);
+      const enc=S.noise*0.035*Math.sqrt(1/tau+tau/9);
+      noi.push([t,s+enc*gauss(rng)]);
+    }
+    P.line(noi,'--mag',1,null);
+    P.line(cur,'--tx3',1.2);
+    P.line(pre,'--cyan',1.8);
+    P.line(shp,'--amber',2.4);
+    const peak=Math.max(...shp.map(p=>p[1]));
+    const enc=S.noise*0.035*Math.sqrt(1/tau+tau/9);
+    P.label(P.m.l+P.pw-4,P.m.t+13,`펄스 높이 ${peak.toFixed(3)} V · ENC ${(enc*1000).toFixed(1)} mV · S/N ${(peak/Math.max(enc,1e-6)).toFixed(0)}`,
+      peak/Math.max(enc,1e-6)>10?'--ok':'--mag','right');
+    P.label(P.m.l+8,P.m.t+13,`τ=${tau.toFixed(1)}µs  CR-RC^${N}  피크시각 ${(t0+N*tau).toFixed(1)}µs`,'--tx3');
+    P.axis("시간","진폭 (a.u.)");
+  }
+  // --- ENC vs τ ---
+  const nz=root.querySelector('#dtNoise');
+  if(nz){
+    const P=new Plot(nz,150,{m:{l:52,r:14,t:12,b:34},xlog:true,x0:0.05,x1:50,y0:0,y1:2.2});
+    P.grid(5,4,v=>v<1?v.toFixed(2):v.toFixed(0)+'µs',y=>y.toFixed(1));
+    const ser=[],par=[],tot=[];
+    for(let e=Math.log10(0.05);e<=Math.log10(50);e+=0.02){
+      const t=Math.pow(10,e), a=S.noise*Math.sqrt(1/t), b=S.noise*Math.sqrt(t/9), c=S.noise*0.25;
+      ser.push([t,a]); par.push([t,b]); tot.push([t,Math.sqrt(a*a+b*b+c*c)]);
+    }
+    P.line(ser,'--cyan',1.4,[4,3]); P.line(par,'--vio',1.4,[4,3]); P.line(tot,'--amber',2.4);
+    const opt=tot.reduce((m,p)=>p[1]<m[1]?p:m,tot[0]);
+    P.vline(opt[0],'--ok','최적 τ='+opt[0].toFixed(2)+'µs');
+    P.vline(S.shaping,'--mag','현재');
+    P.label(P.m.l+8,P.m.t+12,'시안=직렬(전압) 보라=병렬(전류) 앰버=합','--tx3');
+    P.axis("성형시간 τ","등가잡음전하 ENC (a.u.)");
+  }
+  // --- 기체 6영역 ---
+  const gs=root.querySelector('#dtGas');
+  if(gs){
+    const P=new Plot(gs,190,{m:{l:52,r:12,t:12,b:34},ylog:true,x0:0,x1:1800,y0:1e-2,y1:1e12});
+    P.grid(6,7,v=>v.toFixed(0)+'V',y=>sci(y,0));
+    const hi=[],lo=[];
+    for(let V=0;V<=1800;V+=6){ hi.push([V,Math.max(ENG.gasGain(V,S.gasP)*100,1e-2)]);
+      lo.push([V,Math.max(ENG.gasGain(V,S.gasP)*1,1e-2)]); }
+    P.line(hi,'--mag',2.2); P.line(lo,'--cyan',2.2);
+    [[50,'재결합'],[300,'전리함'],[700,'비례'],[900,'제한비례'],[1400,'GM']].forEach(b=>P.vline(b[0],'--rule2',b[1]));
+    P.vline(S.gasV,'--ok','현재 '+S.gasV+'V');
+    P.label(P.m.l+8,P.m.t+12,'마젠타=α입자(고에너지)  시안=β입자(저에너지)','--tx3');
+    P.axis("인가전압","수집 전하 (로그)");
+  }
+  // --- 감쇠계수 ---
+  const mm=root.querySelector('#dtMu');
+  if(mm){
+    const P=new Plot(mm,190,{m:{l:52,r:12,t:12,b:34},xlog:true,ylog:true,x0:20,x1:3000,y0:1e-4,y1:1e3});
+    P.grid(5,7,v=>v>=1000?(v/1000)+'MeV':v+'k',y=>sci(y,0));
+    const pe=[],co=[],pp=[],to=[];
+    for(let e=Math.log10(20);e<=Math.log10(3000);e+=0.02){
+      const E=Math.pow(10,e), u=ENG.mu(E,S.target);
+      pe.push([E,Math.max(u.pe,1e-6)]); co.push([E,Math.max(u.co,1e-6)]);
+      pp.push([E,Math.max(u.pp,1e-6)]); to.push([E,u.tot]);
+    }
+    P.line(pe,'--cyan',1.6); P.line(co,'--amber',1.6); P.line(pp,'--mag',1.6); P.line(to,'--tx',2.4);
+    P.vline(S.radE,'--ok','현재');
+    P.label(P.m.l+8,P.m.t+12,'시안=광전 앰버=컴프턴 마젠타=쌍생성 백색=합','--tx3');
+    P.axis("광자 에너지","선감쇠계수 µ (cm⁻¹, 개략)");
+  }
+  // --- 궤적 ---
+  const tj=root.querySelector('#dtTraj');
+  if(tj){
+    const {c,w}=fit(tj,190);
+    const cx=w*0.16, cy=100;
+    c.strokeStyle=cvar('--rule2'); c.strokeRect(8,8,w-16,174);
+    // 자기장 표시
+    if(S.magB>0.01){
+      c.fillStyle='rgba(155,140,240,.13)'; c.fillRect(8,8,w-16,174);
+      c.fillStyle='rgba(155,140,240,.5)'; c.font='9px '+cvar('--mono');
+      for(let i=0;i<10;i++)for(let j=0;j<5;j++){ const px=30+i*(w-60)/9, py=24+j*36;
+        c.beginPath(); c.arc(px,py,2.2,0,7); c.stroke(); c.strokeStyle='rgba(155,140,240,.5)'; }
+      c.fillText('B = '+S.magB.toFixed(2)+' T (지면 밖 ⊙)',14,20);
+    }
+    // 선원
+    c.fillStyle=cvar('--ok'); c.beginPath(); c.arc(cx,cy,4,0,7); c.fill();
+    c.fillStyle=cvar('--tx3'); c.font='9px '+cvar('--mono'); c.textAlign='left'; c.fillText('선원',cx-10,cy+18);
+    const q={alpha:2,beta:1,gamma:0,neutron:0}[S.radType];
+    const mA={alpha:4.0026,beta:5.486e-4,gamma:0,neutron:1.0087}[S.radType];
+    const col=cvar({alpha:'--mag',beta:'--cyan',gamma:'--amber',neutron:'--vio'}[S.radType]);
+    for(let k=-3;k<=3;k++){
+      const th0=k*0.13;
+      c.strokeStyle=col; c.globalAlpha=k===0?1:0.42; c.lineWidth=k===0?2:1.2;
+      c.beginPath(); c.moveTo(cx,cy);
+      if(q===0||S.magB<0.005){
+        c.lineTo(w-14,cy+Math.tan(th0)*(w-14-cx));
+      } else {
+        const r=ENG.gyro(S.radE,S.magB,q,mA)*260;   // px 스케일
+        const R=clamp(Math.abs(r),8,4000);
+        let x=cx,y=cy,th=th0;
+        for(let s=0;s<400;s++){ th+=1/R*3; x+=Math.cos(th)*3; y+=Math.sin(th)*3;
+          if(x<8||x>w-8||y<8||y>182) break; c.lineTo(x,y); }
+      }
+      c.stroke();
+    }
+    c.globalAlpha=1;
+    // 흡수체
+    if(S.radType==='alpha'||S.radType==='beta'){
+      const rng_=S.radType==='alpha'?clamp(S.radE/1000*8,3,60):ENG.betaRange(S.radE/1000)*4;
+      c.fillStyle='rgba(220,229,242,.10)'; c.fillRect(cx+rng_,8,4,174);
+      c.fillStyle=cvar('--tx2'); c.font='9px '+cvar('--mono');
+      c.fillText('비정 끝 ~'+(S.radType==='alpha'?(S.radE/1000*4).toFixed(1)+' cm(공기)':ENG.betaRange(S.radE/1000).toFixed(2)+' mm(조직)'),cx+rng_+8,26);
+    }
+    c.fillStyle=cvar('--tx3'); c.textAlign='right'; c.font='9px '+cvar('--mono');
+    c.fillText({alpha:'α: 전하 +2, 무겁다 → 거의 직진, 비정 짧음',
+      beta:'β: 전하 −1, 가볍다 → 크게 편향, 산란 심함',
+      gamma:'γ: 전하 없음 → 편향 없음, 지수 감쇠',
+      neutron:'n: 전하 없음 → 편향 없음, 감속·포획으로 검출'}[S.radType],w-14,176);
+  }
+}
+
+/* ==========================================================================
+   TAB 10 — 동위원소 시계 · MIRC
+   ========================================================================== */
+let clkAge=2;
+RENDER.clock=m=>{
+  const pairs=[["Kr-87/Kr-85",76.3*60,10.739*Y],["I-135/I-131",6.58*H,8.0252*D],
+   ["Xe-135/Xe-131m",9.14*H,11.84*D],["Xe-135/Xe-133",9.14*H,5.2475*D],
+   ["I-133/I-131",20.83*H,8.0252*D],["Xe-133m/Xe-131m",2.198*D,11.84*D],
+   ["Xe-133/Kr-85",5.2475*D,10.739*Y],["Cs-134/Cs-137",2.0652*Y,30.08*Y]];
+  m.innerHTML=`
+  <div class="grid g23" style="margin-bottom:12px">
+    ${card("방사성 시계 — 비율이 '언제 나왔는가'를 말한다","ISOTOPE CLOCK",`
+      ${slider('__age','방출 후 경과시간 (역추정 실습)',0,120,0.25,v=>(+v).toFixed(2)+' h',null,"clkAge=S.__age;render()")}
+      <canvas id="ckMain"></canvas>
+      <p class="note">R(t) = R₀·exp[−(λ_a−λ_b)t] → 유효 반감기 = ln2/(λ_a−λ_b).
+      비의 유효 반감기가 곧 그 시계의 <b>분해능 시간대</b>입니다.
+      슬라이더를 움직여 각 비가 어느 시간대에서 유용한지 확인하세요.</p>`,{tip:"clock"})}
+    ${card("시계 성능표","CLOCK TABLE",`
+      <div class="scroll" style="max-height:230px"><table><thead><tr>
+        <th>동위원소비</th><th class="n">유효 반감기</th><th class="n">현재 비 (R/R₀)</th><th>적용 시간창</th></tr></thead><tbody>
+        ${pairs.map(p=>{
+          const dl=lam(p[1])-lam(p[2]), Th=LN2/dl;
+          const r=Math.exp(-dl*clkAge*3600);
+          const win=Th<3*H?'수시간':Th<2*D?'1~3일':Th<30*D?'수일~수주':'수년';
+          return `<tr><td style="font-weight:600;color:${cvar(Th<3*H?'--mag':Th<2*D?'--amber':'--cyan')}">${p[0]}</td>
+          <td class="n">${fmtT(Th)}</td><td class="n">${r<1e-4?r.toExponential(1):r.toFixed(4)}</td>
+          <td style="font-size:10px;color:var(--tx3)">${win}</td></tr>`;}).join('')}
+      </tbody></table></div>
+      <div class="alarm-bar show warn" style="margin-top:8px">
+        <b>¹³²I/¹³¹I는 단순 지수식이 무효합니다.</b> ¹³²Te(3.204 d)가 계속 공급하므로 Bateman 방정식이 필요합니다.
+        ¹³⁵Xe도 노내 중성자 소멸의 영향을 받아 정지시각 모델링이 필수입니다.
+      </div>`)}
+  </div>
+  <div class="grid g2">
+    ${card("MIRC — 다중동위원소비 상관도","SOURCE DISCRIMINATION",`
+      <canvas id="ckMirc"></canvas>
+      <p class="note">CTBT 검증체제 표준 4핵종(¹³¹ᵐXe, ¹³³ᵐXe, ¹³³Xe, ¹³⁵Xe)의 두 비를 로그평면에 놓습니다.
+      원자로는 장기 조사로 ¹³¹ᵐXe가 축적되고 ¹³⁵Xe는 중성자 소멸로 억제되어 <b>좌하단</b>,
+      핵폭발은 순간 핵분열이라 ¹³⁵Xe/¹³³Xe가 수 자릿수 커서 <b>우측</b>에 위치합니다.</p>
+      <p class="note"><b>한계</b>: 의료용 동위원소 생산시설(MIPF) 방출은 핵폭발과 잘 분리되지 않습니다.
+      또한 4핵종 동시 측정 가능 기간은 통상 1–4일로 제한됩니다.</p>`)}
+    ${card("왜 Xe·Kr·I인가 — 판별 성능 매트릭스","WHY NOBLE GASES",`
+      <div class="scroll" style="max-height:260px"><table><thead><tr>
+        <th>지표</th><th>즉시감지</th><th>시점추정</th><th>장거리</th><th>배경간섭</th></tr></thead><tbody>
+        ${[["¹³⁵Xe","매우 높음","매우 높음","낮음","중간"],
+           ["¹³³Xe","높음","높음","높음","의료·타원전"],
+           ["¹³¹ᵐXe","중간","중간","높음","중간"],
+           ["⁸⁸Kr","높음","매우 높음","낮음","낮음"],
+           ["⁸⁷Kr","높음","매우 높음","낮음","낮음"],
+           ["⁸⁵Kr","낮음","낮음","매우 높음","매우 큼"],
+           ["¹³¹I","매우 높음","중간","높음","의료용"],
+           ["¹³⁴Cs/¹³⁷Cs","중간","낮음","매우 높음","자연배경 없음"]].map(r=>
+          `<tr><td style="font-weight:600">${r[0]}</td>${r.slice(1).map(v=>
+          `<td style="font-size:10px;color:${v.includes('매우 높음')?cvar('--ok'):v.includes('낮음')||v.includes('큼')?cvar('--mag'):cvar('--tx2')}">${v}</td>`).join('')}</tr>`).join('')}
+      </tbody></table></div>
+      <div class="eq">최소 판별 세트
+ = {¹³⁵Xe, ¹³³Xe}   ← 빠른 gas 신호 + 시계
+ ∪ {¹³³I, ¹³¹I}     ← 선량 + 1일 시계
+ ∪ {¹³⁴Cs, ¹³⁷Cs}   ← 연료기원 · 장기
+ ∪ {¹³²Te, ¹⁴⁰Ba}   ← ex-vessel(RPV 파손) 지표</div>
+      <p class="note"><b>비대칭성이 핵심</b>: I·Cs 신호의 부재는 "사고 없음"이 아니라 "완화설비 작동 중"일 수 있습니다.
+      희가스는 spray·pool·HEPA·침적 어디에도 걸리지 않으므로 반드시 신호가 남습니다.</p>`,{tip:"nobleWhy"})}
+  </div>`;
+  clkAge=S.__age;
+  drawClock(m);
+};
+REDRAW.clock=drawClock;
+function drawClock(root){
+  const cm=root.querySelector('#ckMain');
+  if(cm){
+    const P=new Plot(cm,250,{m:{l:56,r:14,t:14,b:36},ylog:true,x0:0,x1:120,y0:1e-6,y1:1.5});
+    P.grid(6,6,v=>v.toFixed(0)+'h',y=>sci(y,0));
+    const pairs=[["Kr-87/Kr-85",76.3*60,10.739*Y,'--mag'],["I-135/I-131",6.58*H,8.0252*D,'--hz4'],
+     ["Xe-135/Xe-133",9.14*H,5.2475*D,'--cyan'],["I-133/I-131",20.83*H,8.0252*D,'--amber'],
+     ["Xe-133m/Xe-131m",2.198*D,11.84*D,'--ok'],["Cs-134/Cs-137",2.0652*Y,30.08*Y,'--vio']];
+    pairs.forEach(p=>{
+      const dl=lam(p[1])-lam(p[2]); const pts=[];
+      for(let t=0;t<=120;t+=0.4) pts.push([t,Math.max(Math.exp(-dl*t*3600),1e-7)]);
+      P.line(pts,p[3],2);
+      const yv=Math.exp(-dl*120*3600);
+      if(yv>1e-6) P.label(P.px(119),P.py(yv)-3,p[0],p[3],'right',8.5);
+    });
+    P.vline(clkAge,'--tx','경과 '+clkAge.toFixed(2)+'h');
+    P.hline(0.5,'--rule2','절반');
+    P.axis("방출 후 경과시간","비율 R/R₀ (로그)");
+  }
+  const mc=root.querySelector('#ckMirc');
+  if(mc){
+    const P=new Plot(mc,240,{m:{l:56,r:14,t:14,b:38},xlog:true,ylog:true,x0:1e-4,x1:1e3,y0:1e-3,y1:1e2});
+    P.grid(7,5,v=>sci(v,0),y=>sci(y,0));
+    // 판별선 (Kalinowski 개략)
+    P.line([[1e-4,3e-3],[1e3,3e1]],'--mag',1.6,[6,4]);
+    P.label(P.px(2e-2),P.py(2e-2),'판별선','--mag');
+    // 원자로 궤적 (붕괴만)
+    const l135=lam(9.14*H), l133=lam(5.2475*D), l133m=lam(2.198*D), l131m=lam(11.84*D);
+    const R0x=0.114, R0y=0.19/0.0313;
+    const rt=[]; for(let t=0;t<=200;t+=1) rt.push([R0x*Math.exp(-(l135-l133)*t*3600),
+      R0y*Math.exp(-(l133m-l131m)*t*3600)]);
+    P.line(rt,'--cyan',2.4);
+    // 핵폭발 궤적
+    const bx=200, by=30;
+    const bt=[]; for(let t=0;t<=200;t+=1) bt.push([bx*Math.exp(-(l135-l133)*t*3600),
+      by*Math.exp(-(l133m-l131m)*t*3600)]);
+    P.line(bt,'--amber',2.4);
+    P.dot(R0x*Math.exp(-(l135-l133)*clkAge*3600),R0y*Math.exp(-(l133m-l131m)*clkAge*3600),'--ok',5);
+    P.label(P.m.l+8,P.m.t+13,'시안=원자로/사고 방출  앰버=핵폭발  녹점=현재 경과시각','--tx3');
+    P.axis("¹³⁵Xe / ¹³³Xe","¹³³ᵐXe / ¹³¹ᵐXe");
+  }
+}
+
+/* ==========================================================================
+   TAB 11 — 선량 · 방호조치
+   ========================================================================== */
+const DCF={ // 개략 선량환산인자 (교육용 근사)
+ cloud:{"Xe-133":1.6e-14,"Xe-135":1.2e-13,"Kr-85":2.2e-16,"Kr-88":1.0e-13,"I-131":1.8e-14,"Cs-137":7.7e-14},
+ inhal:{"I-131":7.4e-9,"Cs-137":6.7e-9,"Sr-90":3.0e-8,"Cs-134":9.6e-9},
+ thyroid:{"I-131":2.2e-7,"I-133":4.3e-8}
+};
+RENDER.dose=m=>{
+  const cq=ENG.chiQ(S.dist,0,0,S.Hstack,S.windU,S.stab,0,S.rain*1e-4,S.vd);
+  const es0=envSource(S.t), es1=envSource(S.t+60);
+  const br=3.3e-4; // m³/s 성인 호흡률
+  let cloudD=0, inhD=0, thyD=0, rows=[];
+  INV.forEach(n=>{
+    const d=(es1[n.gr].env-es0[n.gr].env)/60; if(d<=0) return;
+    const q=n.a*d, C=q*cq;
+    const c1=(DCF.cloud[n.nm]||0)*C*3600;
+    const c2=(DCF.inhal[n.nm]||0)*C*br*3600;
+    const c3=(DCF.thyroid[n.nm]||0)*C*br*3600;
+    cloudD+=c1; inhD+=c2; thyD+=c3;
+    if(C>0) rows.push([n.nm,C,c1,c2,c3]);
+  });
+  rows.sort((a,b)=>(b[2]+b[3])-(a[2]+a[3]));
+  const tot=cloudD+inhD;
+  m.innerHTML=`${alarmBar()}
+  <div class="grid g23" style="margin-bottom:12px">
+    ${card("거리별 예상 선량 (1시간 노출)","DOSE vs DISTANCE",`
+      <canvas id="dsMain"></canvas>
+      <div class="legend">
+        <span><i style="background:${cvar('--cyan')}"></i>침수 외부선량</span>
+        <span><i style="background:${cvar('--amber')}"></i>흡입 내부선량</span>
+        <span><i style="background:${cvar('--mag')}"></i>갑상선 등가선량</span>
+        <span><i style="background:${cvar('--ok')}"></i>합 실효선량</span>
+      </div>
+      <p class="note">가로 점선은 국제적으로 통용되는 방호조치 기준값 대역입니다.
+      실제 발령 기준은 국가별 규정(국내는 원자력안전위원회 고시)을 따라야 하며,
+      본 계산은 <b>교육용 근사 선량환산인자</b>를 사용한 개략값입니다.</p>`)}
+    ${card("현재 평가점 선량률","AT "+(S.dist/1000).toFixed(1)+" KM",`
+      <div class="ros">
+        ${ro("침수 외부",cloudD>0?sci(cloudD*1000,2):"0","mSv/h","c")}
+        ${ro("흡입 내부",inhD>0?sci(inhD*1000,2):"0","mSv/h","a")}
+        ${ro("갑상선",thyD>0?sci(thyD*1000,2):"0","mSv/h","m")}
+        ${ro("실효선량 합",tot>0?sci(tot*1000,2):"0","mSv/h","g")}
+      </div>
+      <div class="alarm-bar show ${tot*1000>100?'crit':tot*1000>10?'warn':'good'}" style="margin-top:9px">
+        ${tot*1000>100?'🔴 옥내대피·소개 검토 대역':tot*1000>10?'⚠ 옥내대피 검토 대역':'✓ 조치 기준 미만'}
+        ${thyD*1000>50?' / 갑상선 방호약품(KI) 배포 검토 대역':''}
+      </div>
+      <div class="scroll" style="max-height:200px;margin-top:9px"><table><thead><tr>
+        <th>핵종</th><th class="n">농도 Bq/m³</th><th class="n">침수 µSv/h</th><th class="n">흡입 µSv/h</th><th class="n">갑상선 µSv/h</th></tr></thead><tbody>
+        ${rows.slice(0,14).map(r=>`<tr><td>${r[0]}</td><td class="n">${sci(r[1],1)}</td>
+        <td class="n">${(r[2]*1e6).toFixed(2)}</td><td class="n">${(r[3]*1e6).toFixed(2)}</td>
+        <td class="n">${(r[4]*1e6).toFixed(2)}</td></tr>`).join('')||'<tr><td colspan="5" style="color:var(--tx3)">아직 방출이 없습니다 — 트랜스포트를 진행하세요</td></tr>'}
+      </tbody></table></div>`)}
+  </div>
+  ${card("왜 요오드가 방사선학적으로 가장 중요한가","IODINE",`
+    <div class="grid g3">
+      <div><h4 style="margin:0 0 5px;font-size:11px;color:var(--cyan)">① 시간창</h4>
+      <p class="note">반감기 8.0252일 — 사고 plume(수시간)과 환경추적(수주) 사이의 <b>적절한 시간창</b>을 제공합니다.
+      너무 짧으면 도달 전 소멸, 너무 길면 비방사능이 낮습니다.</p></div>
+      <div><h4 style="margin:0 0 5px;font-size:11px;color:var(--amber)">② 측정 용이성</h4>
+      <p class="note">364.489 keV / 81.5% — 강한 단일 광전피크. HPGe로 선택적 정량이 가능합니다.
+      비방사능 4.6×10¹⁵ Bq/g로 ¹²⁹I보다 <b>7억 배</b> 큽니다.</p></div>
+      <div><h4 style="margin:0 0 5px;font-size:11px;color:var(--mag)">③ 생물학적 표적</h4>
+      <p class="note">갑상선에 <b>선택적으로 침착</b>합니다. 성인 갑상선 질량은 체중의 0.03%에 불과하므로
+      국소 선량이 실효선량의 수십 배가 됩니다. 이것이 KI 예방투여의 근거입니다.</p></div>
+    </div>
+    <canvas id="dsIodine" style="margin-top:9px"></canvas>`)}`;
+  drawDose(m);
+};
+REDRAW.dose=drawDose;
+function drawDose(root){
+  const es0=envSource(S.t), es1=envSource(S.t+60), br=3.3e-4;
+  const dm=root.querySelector('#dsMain');
+  if(dm){
+    const P=new Plot(dm,270,{m:{l:60,r:14,t:14,b:36},xlog:true,ylog:true,x0:200,x1:50000,y0:1e-6,y1:1e3});
+    P.grid(5,9,v=>v>=1000?(v/1000)+'km':v+'m',y=>sci(y,0));
+    const series={cloud:[],inh:[],thy:[],tot:[]};
+    for(let e=Math.log10(200);e<=Math.log10(50000);e+=0.04){
+      const x=Math.pow(10,e);
+      const cq=ENG.chiQ(x,0,0,S.Hstack,S.windU,S.stab,0,S.rain*1e-4,S.vd);
+      let c1=0,c2=0,c3=0;
+      INV.forEach(n=>{ const d=(es1[n.gr].env-es0[n.gr].env)/60; if(d<=0)return;
+        const C=n.a*d*cq;
+        c1+=(DCF.cloud[n.nm]||0)*C*3600*1000;
+        c2+=(DCF.inhal[n.nm]||0)*C*br*3600*1000;
+        c3+=(DCF.thyroid[n.nm]||0)*C*br*3600*1000; });
+      series.cloud.push([x,Math.max(c1,1e-9)]); series.inh.push([x,Math.max(c2,1e-9)]);
+      series.thy.push([x,Math.max(c3,1e-9)]); series.tot.push([x,Math.max(c1+c2,1e-9)]);
+    }
+    P.line(series.cloud,'--cyan',1.8); P.line(series.inh,'--amber',1.8);
+    P.line(series.thy,'--mag',1.8); P.line(series.tot,'--ok',2.6);
+    P.hline(10,'--rule2','옥내대피 검토 ~10 mSv');
+    P.hline(100,'--mag','소개 검토 ~100 mSv');
+    P.vline(S.dist,'--tx','평가점');
+    P.axis("풍하거리","1시간 선량 (mSv, 로그)");
+  }
+  const di=root.querySelector('#dsIodine');
+  if(di){
+    const {c,w}=fit(di,120);
+    // 갑상선 침착 도식
+    const bars=[["전신 실효선량",1,'--cyan'],["갑상선 등가선량",28,'--mag'],["폐 (흡입)",3.5,'--amber'],["골수",0.9,'--vio']];
+    const L=140,R=w-70;
+    c.font='10px '+cvar('--sans');
+    bars.forEach((b,i)=>{
+      const y=22+i*24;
+      c.fillStyle=cvar('--tx2'); c.textAlign='right'; c.fillText(b[0],L-10,y+4);
+      c.fillStyle=cvar('--rule'); c.fillRect(L,y-7,R-L,14);
+      c.fillStyle=cvar(b[2]); c.fillRect(L,y-7,(R-L)*b[1]/30,14);
+      c.fillStyle=cvar(b[2]); c.textAlign='left'; c.font='9px '+cvar('--mono');
+      c.fillText(b[1].toFixed(1)+'×',L+(R-L)*b[1]/30+6,y+4); c.font='10px '+cvar('--sans');
+    });
+    c.fillStyle=cvar('--tx3'); c.font='9px '+cvar('--mono'); c.textAlign='left';
+    c.fillText('¹³¹I 흡입 시 장기별 상대 선량 (개략) — 갑상선 선택성이 지배적',10,110);
+  }
+}
+
+/* ==========================================================================
+   TAB 12 — 시나리오 비교
+   ========================================================================== */
+let cmpStore=[];
+RENDER.compare=m=>{
+  m.innerHTML=`
+  ${card("시나리오 스냅샷 비교","SCENARIO COMPARE",`
+    <div class="row" style="margin-bottom:9px">
+      <button class="pill on" onclick="snapshot()">＋ 현재 상태 저장</button>
+      <button class="pill" onclick="cmpStore=[];render()">전체 삭제</button>
+      <button class="pill" onclick="exportJSON()">JSON 내보내기</button>
+    </div>
+    ${cmpStore.length===0?`<p class="note">저장된 스냅샷이 없습니다. 파라미터를 바꿔가며
+      <b>＋ 현재 상태 저장</b>을 눌러 여러 시나리오를 나란히 비교하세요.
+      예: 안정도 D vs F, PAR on/off, 재침수 유무, DF 100 vs 1.</p>`:`
+    <div class="scroll"><table><thead><tr>
+      <th>#</th><th>이름</th><th class="n">t</th><th class="n">T_fuel</th><th class="n">H₂ kg</th>
+      <th class="n">H₂ vol%</th><th class="n">Xe 방출%</th><th class="n">I 환경%</th>
+      <th class="n">χ/Q</th><th class="n">1h 선량 mSv</th><th></th></tr></thead><tbody>
+      ${cmpStore.map((s,i)=>`<tr>
+        <td>${i+1}</td><td><input type="text" value="${s.name}" style="width:150px"
+          onchange="cmpStore[${i}].name=this.value"></td>
+        <td class="n">${(s.t/3600).toFixed(2)}h</td>
+        <td class="n" style="color:${s.T>1473?cvar('--mag'):cvar('--amber')}">${(s.T-273).toFixed(0)}℃</td>
+        <td class="n">${s.mH2.toFixed(0)}</td>
+        <td class="n" style="color:${s.vp>10?cvar('--mag'):cvar('--tx2')}">${s.vp.toFixed(1)}</td>
+        <td class="n">${(s.ng*100).toFixed(1)}</td>
+        <td class="n">${(s.ha*100).toFixed(4)}</td>
+        <td class="n">${sci(s.cq,1)}</td>
+        <td class="n" style="color:${cvar('--ok')}">${sci(s.dose,2)}</td>
+        <td><button class="icb" onclick="cmpStore.splice(${i},1);render()">✕</button></td></tr>`).join('')}
+    </tbody></table></div>
+    <canvas id="cmpBar" style="margin-top:11px"></canvas>`}
+  `,{tight:false})}
+  <div class="grid g2" style="margin-top:12px">
+    ${card("민감도 스윕 — 무엇이 결과를 지배하는가","SENSITIVITY",`
+      <canvas id="cmpSens"></canvas>
+      <p class="note">각 파라미터를 −50%/+100% 변화시켰을 때 <b>평가점 1시간 선량</b>의 변화 배수입니다.
+      막대가 길수록 그 파라미터의 불확실성이 결과를 지배합니다.
+      대개 <b>기상(안정도·풍속)과 격납건물 전달항</b>이 선원항 자체보다 큽니다 — 이것이 보고서의 핵심 결론입니다.</p>`)}
+    ${card("식별가능성 — 단일 관측으로 알 수 없는 것","IDENTIFIABILITY",`
+      <div class="scroll"><table><thead><tr><th>단일 관측</th><th>제약하는 것</th><th>제약하지 못하는 것</th></tr></thead><tbody>
+      <tr><td>격납건물 H₂ 농도</td><td style="color:${cvar('--ok')}">산화된 Zr 질량</td><td style="color:${cvar('--mag')}">FP 방출분율, 보유율</td></tr>
+      <tr><td>배기구 ¹³³Xe 활동도</td><td style="color:${cvar('--ok')}">(손상분율 × 누설률)의 곱</td><td style="color:${cvar('--mag')}">두 인자의 개별 값</td></tr>
+      <tr><td>원거리 ¹³¹I 농도</td><td style="color:${cvar('--ok')}">(source term × χ/Q)의 곱</td><td style="color:${cvar('--mag')}">방출량과 기상장의 분리</td></tr>
+      <tr><td>¹³⁵Xe/¹³³Xe 비</td><td style="color:${cvar('--ok')}">방출 이후 경과시간</td><td style="color:${cvar('--mag')}">방출 총량</td></tr>
+      <tr><td>¹³⁴Cs/¹³⁷Cs 비</td><td style="color:${cvar('--ok')}">연료 연소도·기원</td><td style="color:${cvar('--mag')}">방출시각, 방출량</td></tr>
+      <tr><td>¹³²Te, ¹⁴⁰Ba 검출</td><td style="color:${cvar('--ok')}">ex-vessel 단계 진입</td><td style="color:${cvar('--mag')}">정확한 방출 총량</td></tr>
+      </tbody></table></div>
+      <div class="eq">θ̂ = argmin_θ Σ_k [y_k^obs − M_k(θ)]² / σ_k² + R(θ)</div>
+      <p class="note">모든 관측은 미지수 <b>둘 이상의 곱</b>만 제약합니다.
+      따라서 신뢰할 수 있는 추정은 열수력 신호 + γ 스펙트럼 + 동위원소비 + 시변 기상장을 동시 동화하는
+      <b>다변량 시변 역문제</b>로만 성립합니다. 단일 결정론적 코드 실행 결과를 "예측값"으로 제시하는 것은 방법론적으로 부적절합니다.</p>`)}
+  </div>`;
+  drawCmp(m);
+};
+REDRAW.compare=drawCmp;
+function snapshot(){
+  const h=stateAt(S.t), es=envSource(S.t);
+  const cq=ENG.chiQ(S.dist,0,0,S.Hstack,S.windU,S.stab,0,S.rain*1e-4,S.vd);
+  const es1=envSource(S.t+60); const br=3.3e-4; let dose=0;
+  INV.forEach(n=>{ const d=(es1[n.gr].env-es[n.gr].env)/60; if(d<=0)return; const C=n.a*d*cq;
+    dose+=((DCF.cloud[n.nm]||0)+ (DCF.inhal[n.nm]||0)*br)*C*3600*1000; });
+  let mH2=h.mH2; if(S.parOn) mH2*=Math.exp(-Math.max(0,tSinceGap(S.t))*0.10);
+  cmpStore.push({name:`${S.scenario} · ${S.stab}등급 · ${S.parOn?'PAR':'PAR없음'} · DF${transferDF('HA').toFixed(0)}`,
+    t:S.t,T:h.T,mH2,vp:ENG.h2Volpct(mH2,S.Vcont,S.Tcont),
+    ng:es.NG.core,ha:es.HA.env,cq,dose,params:JSON.parse(JSON.stringify(
+      {type:S.type,stab:S.stab,windU:S.windU,Hstack:S.Hstack,DFspray:S.DFspray,bypass:S.bypass,parOn:S.parOn}))});
+  toast('스냅샷 저장됨 ('+cmpStore.length+')'); render();
+}
+function drawCmp(root){
+  const cb=root.querySelector('#cmpBar');
+  if(cb&&cmpStore.length){
+    const P=new Plot(cb,180,{m:{l:60,r:14,t:12,b:40},ylog:true,y0:1e-6,y1:Math.max(1e2,Math.max(...cmpStore.map(s=>s.dose))*3),
+      x0:-0.6,x1:cmpStore.length-0.4});
+    P.grid(0,6,null,y=>sci(y,0));
+    cmpStore.forEach((s,i)=>{ P.bars([[i,Math.max(s.dose,1e-6)]],'--ok',P.pw/cmpStore.length*0.5);
+      P.label(P.px(i),P.m.t+P.ph+14,'#'+(i+1),'--tx3','center',9); });
+    P.hline(10,'--amber','10 mSv'); P.hline(100,'--mag','100 mSv');
+    P.axis("스냅샷","1시간 선량 mSv (로그)");
+  }
+  const cs=root.querySelector('#cmpSens');
+  if(cs){
+    const base=doseNow();
+    const vars=[['안정도 D→F','stab','F'],['안정도 D→A','stab','A'],['풍속 ×0.5','windU',S.windU*0.5],
+      ['풍속 ×2','windU',S.windU*2],['방출고도 0 m','Hstack',0],['방출고도 ×2','Hstack',S.Hstack*2||100],
+      ['살수 DF ×5','DFspray',S.DFspray*5],['살수 없음','DFspray',1],
+      ['우회 1%','bypass',0.01],['누설률 ×10','leakRate',S.leakRate*10]];
+    const res=vars.map(v=>{ const old=S[v[1]]; S[v[1]]=v[2]; const d=doseNow(); S[v[1]]=old;
+      return [v[0], base>0?d/base:1]; });
+    const P=new Plot(cs,240,{m:{l:120,r:20,t:12,b:34},xlog:true,x0:1e-3,x1:1e3,y0:-0.6,y1:res.length-0.4});
+    P.grid(6,0,v=>sci(v,0),null);
+    P.vline(1,'--rule2','기준');
+    res.forEach((r,i)=>{
+      const c=P.c, X0=P.px(1), X1=P.px(clamp(r[1],1e-3,1e3)), Y=P.py(i);
+      c.fillStyle=cvar(r[1]>3?'--mag':r[1]<0.33?'--ok':'--amber');
+      c.fillRect(Math.min(X0,X1),Y-7,Math.abs(X1-X0),14);
+      c.fillStyle=cvar('--tx2'); c.font='10px '+cvar('--sans'); c.textAlign='right';
+      c.fillText(r[0],P.m.l-8,Y+4);
+      c.fillStyle=cvar('--tx3'); c.font='9px '+cvar('--mono'); c.textAlign='left';
+      c.fillText(r[1]>=1?'×'+r[1].toFixed(1):'÷'+(1/r[1]).toFixed(1),Math.max(X0,X1)+5,Y+4);
+    });
+    P.axis("기준 대비 선량 배수 (로그)","");
+  }
+}
+function doseNow(){
+  const cq=ENG.chiQ(S.dist,0,0,S.Hstack,S.windU,S.stab,0,S.rain*1e-4,S.vd);
+  const e0=envSource(S.t), e1=envSource(S.t+60), br=3.3e-4; let d=0;
+  INV.forEach(n=>{ const r=(e1[n.gr].env-e0[n.gr].env)/60; if(r<=0)return; const C=n.a*r*cq;
+    d+=((DCF.cloud[n.nm]||0)+(DCF.inhal[n.nm]||0)*br)*C*3600*1000; });
+  return d;
+}
+
+/* ==========================================================================
+   TAB 13 — 학습 · 용어 · 퀴즈
+   ========================================================================== */
+const GLOSS=[
+ ["Core inventory 노심재고","특정 시점 노심에 존재하는 핵종별 활동도. 사고 선원항의 분모가 된다."],
+ ["Source term 선원항","공간·시간·핵종·화학형별 방출률. '노심→격납건물'과 '격납건물→환경'을 반드시 구별한다."],
+ ["Gap release","펠릿–피복관 간극과 plenum에 축적된 Xe/Kr/I/Cs가 피복관 파손 초기에 puff로 방출되는 단계."],
+ ["Early in-vessel","노심 기하가 상실되며 용융·재배치가 진행되는 단계. 격납건물 선원항의 대부분을 구성."],
+ ["Ex-vessel / MCCI","RPV 하부헤드 파손 후 corium이 콘크리트와 반응. Ba/Sr·란타나이드 기여 증가, H₂·CO 발생."],
+ ["Revaporisation 재휘발","RCS 표면에 침착된 FP가 붕괴열로 재가열되어 다시 이동하는 현상. 주요 잔여 불확실성."],
+ ["Escape rate coefficient","정상운전 시 연료→냉각재 화학군별 유효 탈출률상수(s⁻¹). 정량적 휘발성 서열의 근거."],
+ ["AST","NUREG-1465 기반 시계열·화학형 반영 선원항. 10 CFR 50.67 / RG 1.183으로 규제 적용."],
+ ["DE I-131 / DE Xe-133","혼합물이 각각 ¹³¹I, ¹³³Xe 단독으로 동일 선량을 줄 때의 등가 농도(µCi/g)."],
+ ["Prompt criticality 즉발임계","ρ ≥ β_eff. 지연중성자 없이 즉발중성자만으로 임계 → 주기가 ms로 붕괴."],
+ ["Iodine pit 제논 함정","정지 후 ¹³⁵I 붕괴로 ¹³⁵Xe가 축적되어 약 10–11시간에 부반응도가 최대가 되는 현상."],
+ ["PAR","피동촉매재결합기. 무전원으로 H₂ + ½O₂ → H₂O 반응을 유도."],
+ ["DDT","폭연→폭굉 전이. 통상 H₂ 10 vol% 이상 및 장애물 존재 시 가능."],
+ ["MIRC","¹³³ᵐXe/¹³¹ᵐXe 대 ¹³⁵Xe/¹³³Xe 로그평면. 방출원 판별에 사용."],
+ ["MDA / MDC","검출기 고유상수가 아니라 배경·효율·시료량·계수시간·회수율이 함께 결정하는 측정시스템 특성."],
+ ["AMAD","활동도 기준 중앙 공기역학적 직경. 침적·흡입선량 계산의 핵심 파라미터."],
+ ["Doppler 효과","연료 온도 상승 → ²³⁸U 공명흡수 피크 확장 → 공명탈출확률 감소 → 즉시 부반응도."],
+ ["Under-moderated","감속 부족 설계. 온도 상승이 감속효율을 낮춰 음의 되먹임을 만든다. 경수로 안전성의 기초."],
+];
+const QUIZ=[
+ {q:"사고 초기에 가장 먼저, 가장 많이 방출되는 핵종군은?",a:["희가스(Xe, Kr)","요오드","세슘","란타나이드"],c:0,
+  e:"탈출률상수 6.5×10⁻⁸ s⁻¹로 최상위이고, 노심→격납건물 누적 방출분율도 1.00으로 유일하게 전량입니다."},
+ {q:"격납건물 살수(spray)로 제거되지 않는 것은?",a:["원소상 요오드","세슘 에어로졸","희가스","입자상 텔루륨"],c:2,
+  e:"희가스는 화학적으로 불활성이라 spray·pool scrubbing·HEPA·charcoal·건습침적 어디에도 걸리지 않습니다. 이것이 1차 사고 지표로 쓰이는 이유입니다."},
+ {q:"Zr + 2H₂O 반응의 실제 반응 엔탈피에 가장 가까운 값은?",a:["190 kJ/mol","617 kJ/mol","45 kJ/mol","1,100 kJ/mol"],c:1,
+  e:"190.4 kJ/mol은 Baker–Just 활성화에너지(45,500 cal/mol)입니다. 반응 엔탈피는 수증기 기준 약 −617 kJ/mol-Zr(≈6.76 MJ/kg)입니다."},
+ {q:"¹³⁵Xe 노심 재고를 A = Y·Ḟ 로 계산하면?",a:["정확하다","약 8.8배 과대평가","약 8.8배 과소평가","반감기에 따라 다르다"],c:1,
+  e:"σ_a ≈ 2.6×10⁶ b로 중성자 소멸이 붕괴보다 7.8배 빠릅니다. A = Y·Ḟ·λ/(λ+σφ) 보정이 필요합니다."},
+ {q:"정지 후 ¹³⁵Xe 농도가 최대가 되는 시각은?",a:["즉시","약 1시간","약 11시간","약 3일"],c:2,
+  e:"t_peak = ln(λ_I/λ_Xe)/(λ_I−λ_Xe) ≈ 11.1시간. 중성자 소멸이 멈추고 ¹³⁵I(6.58 h) 붕괴 공급만 남기 때문입니다."},
+ {q:"중대사고 재임계가 주로 문제되는 노형은?",a:["PWR","BWR","둘 다 동일","가스로"],c:1,
+  e:"BWR의 ECCS·급수는 비붕산수입니다. PWR ECCS는 IRWST/RWST의 붕산수를 주입하므로 붕소 희석이라는 추가 실패가 필요합니다."},
+ {q:"⁸⁵Kr을 감마분광으로 측정하기 어려운 이유는?",a:["반감기가 너무 짧다","감마 방출확률이 0.434%뿐","에너지가 너무 높다","화학적으로 반응성이 크다"],c:1,
+  e:"MDA ∝ 1/P_γ입니다. ¹³¹I(81.5%) 대비 188배 열위이므로 장비가 아니라 기법(저배경 β 계수/LSC)을 바꿔야 합니다."},
+ {q:"30 km 지점에서 F등급은 A등급 대비 χ/Q가 약 몇 배?",a:["같다","5배","70배","687배"],c:3,
+  e:"기상 조건만으로 지표농도가 2–3자릿수 달라집니다. 기상 불확실성이 선원항 불확실성을 압도하는 경우가 많습니다."},
+ {q:"¹³⁴Cs가 조사연료 기원의 결정적 지문인 이유는?",a:["반감기가 짧아서","핵분열 직접수율이 사실상 0이라서","감마가 강해서","자연계에 흔해서"],c:1,
+  e:"¹³⁴Cs 직접수율은 1.21×10⁻⁵%로 사실상 0입니다. 오직 ¹³³Cs(n,γ) 중성자 포획으로만 생성되므로 '중성자 조사를 받은 연료'를 증명합니다."},
+ {q:"기체검출기에서 에너지 정보를 잃는 영역은?",a:["전리함","비례계수관","GM 영역","재결합 영역"],c:2,
+  e:"GM 영역은 M≈10⁸로 포화되어 입사 에너지와 무관하게 동일 크기 펄스가 나옵니다. 계수만 가능하며 사장시간 보정이 필수입니다."},
+];
+let quizI=0, quizA=null, quizScore=0, quizDone=0;
+RENDER.learn=m=>{
+  const q=QUIZ[quizI];
+  m.innerHTML=`
+  <div class="grid g2" style="margin-bottom:12px">
+    ${card("퀴즈 — 이해도 점검","QUIZ",`
+      <div style="font-size:10px;color:var(--tx3);font-family:var(--mono);margin-bottom:6px">
+        문항 ${quizI+1} / ${QUIZ.length} · 정답 ${quizScore}/${quizDone}</div>
+      <p style="font-size:13.5px;font-weight:600;margin:0 0 10px">${q.q}</p>
+      ${q.a.map((a,i)=>`<button class="tbtn" style="display:block;width:100%;text-align:left;margin-bottom:6px;
+        ${quizA!==null?(i===q.c?'border-color:'+cvar('--ok')+';color:'+cvar('--ok'):(i===quizA?'border-color:'+cvar('--mag')+';color:'+cvar('--mag'):'')):''}"
+        onclick="answerQuiz(${i})">${String.fromCharCode(65+i)}. ${a}</button>`).join('')}
+      ${quizA!==null?`<div class="alarm-bar show ${quizA===q.c?'good':'warn'}" style="margin-top:9px">
+        ${quizA===q.c?'✓ 정답':'✕ 오답'} — ${q.e}</div>
+        <button class="pill on" onclick="quizI=(quizI+1)%QUIZ.length;quizA=null;render()">다음 문항 →</button>`:''}`)}
+    ${card("단위 · 환산 계산기","CONVERTER",`
+      <div class="row" style="margin-bottom:9px">
+        <div><label style="font-size:10px;color:var(--tx3)">k_eff</label>
+          <input type="number" step="0.0001" id="cvK" value="1.0020" oninput="convCalc()"></div>
+        <div><label style="font-size:10px;color:var(--tx3)">β_eff</label>
+          <input type="number" step="0.0001" id="cvB" value="0.0065" oninput="convCalc()"></div>
+      </div>
+      <div id="cvOut" class="ros"></div>
+      <h4 style="font-family:var(--mono);font-size:9px;letter-spacing:.14em;color:var(--tx3);margin:14px 0 6px">활동도 · 질량 환산</h4>
+      <div class="row" style="margin-bottom:9px">
+        <div><label style="font-size:10px;color:var(--tx3)">핵종</label>
+          <select id="cvN" onchange="convCalc()">${NUC.map(n=>`<option ${n[0]==='I-131'?'selected':''}>${n[0]}</option>`).join('')}</select></div>
+        <div><label style="font-size:10px;color:var(--tx3)">활동도 (Bq)</label>
+          <input type="number" id="cvA" value="1e15" oninput="convCalc()"></div>
+      </div>
+      <div id="cvOut2" class="ros"></div>`)}
+  </div>
+  ${card("용어집","GLOSSARY",`
+    <div class="scroll" style="max-height:340px"><table><tbody>
+    ${GLOSS.map(g=>`<tr><td style="width:210px;font-weight:600;color:${cvar('--cyan')};white-space:normal">${g[0]}</td>
+      <td style="white-space:normal;color:var(--tx2);line-height:1.55">${g[1]}</td></tr>`).join('')}
+    </tbody></table></div>`)}
+  <div class="grid g2" style="margin-top:12px">
+    ${card("키보드 단축키","SHORTCUTS",`
+      <table><tbody>
+      ${[['Space','재생 / 정지'],['R','처음으로'],['← →','시간 −/+ 1분'],['Shift + ← →','시간 −/+ 10분'],
+         ['1 – 9','탭 이동'],['T','테마 전환'],['I','인스펙터 토글'],['L','계산 원장 토글'],
+         ['E','내보내기'],['?','도움말'],['Esc','확대 닫기']].map(k=>
+        `<tr><td><span class="kbd">${k[0]}</span></td><td style="color:var(--tx2)">${k[1]}</td></tr>`).join('')}
+      </tbody></table>`)}
+    ${card("이 시뮬레이터의 한계 (반드시 읽을 것)","LIMITATIONS",`
+      <p class="note">L1 · 노심 재고는 <b>U-235 열중성자 누적수율만</b> 사용합니다. 고연소도에서 Pu-239/241 핵분열이 최대 40%를 차지하며 수율이 다릅니다. ¹⁰⁶Ru은 크게 과소평가됩니다.</p>
+      <p class="note">L2 · 멜트다운 열수력은 <b>유효 집중정수 모델</b>입니다(붕괴열 + 복사손실 + 포물선 산화 + 수증기 수지). MELCOR·MAAP·ASTEC 같은 기계론적 코드가 아니며 실제 시각·온도를 예측하지 않습니다. 노심 최고온도는 붕괴열·산화 발열과 복사손실의 평형으로 결정되며(전전원상실 기본 시나리오에서 약 2,200 ℃), 그 이후의 용융물 재배치·RPV 파손·MCCI는 <b>온도가 아니라 NUREG-1465 단계 일정</b>으로 처리됩니다.</p>
+      <p class="note">L3 · 대기확산은 Briggs open-country σ를 쓰는 <b>정상 가우시안</b>입니다. 지형·건물 wake·해륙풍·plume meander·시변 기상이 반영되지 않습니다. 고가방출 근거리 값은 모델 산물입니다.</p>
+      <p class="note">L4 · 선량환산인자는 <b>교육용 근사값</b>입니다. 실제 평가는 ICRP 간행물과 국내 고시의 공식 DCF를 사용해야 합니다.</p>
+      <p class="note">L5 · 감마 스펙트럼은 <b>해석적 근사</b>(가우시안 피크 + 컴프턴 연속 + 후방산란)입니다. 실제 응답함수는 몬테카를로(MCNP·GEANT4)로 계산해야 합니다.</p>
+      <p class="note">L6 · 검출기 물리의 기체증배·ENC·감쇠계수는 <b>정성적 경향</b>을 보이기 위한 파라메트릭 모델입니다. 정량 설계에는 사용할 수 없습니다.</p>
+      <div class="alarm-bar show crit" style="margin-top:9px">
+        본 도구는 <b>교육·연구용</b>입니다. 규제 판단, 인허가, 비상대응 의사결정의 근거로 사용할 수 없습니다.
+      </div>`)}
+  </div>`;
+  convCalc();
+};
+function answerQuiz(i){ if(quizA!==null)return; quizA=i; quizDone++;
+  if(i===QUIZ[quizI].c){quizScore++;toast('정답!');}else toast('다시 생각해 보세요'); render(); }
+function convCalc(){
+  const k=+document.getElementById('cvK')?.value||1, b=+document.getElementById('cvB')?.value||0.0065;
+  const r=ENG.rho(k), T=ENG.period(r,b,S.Lam,S.lbar);
+  const o=document.getElementById('cvOut');
+  if(o) o.innerHTML=ro("ρ",(r*1e5).toFixed(1),"pcm","c")+ro("ρ",(r*100).toFixed(4),"%Δk/k","a")+
+    ro("ρ",(r/b).toFixed(3),"달러 $",r>=b?"m":"g")+
+    ro("주기",T===Infinity?"∞":(r>=b?(T*1e3).toFixed(2)+"ms":T.toFixed(1)+"s"),"",r>=b?"m":"g");
+  const nm=document.getElementById('cvN')?.value, A=+document.getElementById('cvA')?.value||0;
+  const n=NUC[NUCI[nm]]; const o2=document.getElementById('cvOut2');
+  if(n&&o2){ const sp=lam(n[2])*NA/n[7];
+    o2.innerHTML=ro("질량",fmtM(A/sp).split(' ')[0],fmtM(A/sp).split(' ')[1],"v")+
+      ro("비방사능",sci(sp,2),"Bq/g","c")+ro("반감기",fmtT(n[2]),"","a")+
+      ro("원자수",sci(A/lam(n[2]),2),"atoms","g"); }
+}
+
+/* ==========================================================================
+   RIGHT DOCK (인스펙터)
+   ========================================================================== */
+function renderDock(){
+  const d=document.getElementById('dock');
+  const h=stateAt(S.t);
+  d.innerHTML=`
+  <div class="dsec">
+    <h4>플랜트</h4>
+    ${slider('P','열출력',500,5000,1,v=>v.toFixed(0)+' MWt',null,"refresh()")}
+    ${slider('nB','배치 수',1,5,1,v=>v+' 배치',null,"refresh()")}
+    ${slider('cycD','주기 길이',180,700,10,v=>v+' EFPD',null,"refresh()")}
+    ${slider('phi','열중성자속',1e13,1.2e14,1e12,v=>sci(v,2),null,"refresh()")}
+    ${slider('T0op','운전기간',0.25*Y,4*Y,0.05*Y,v=>(v/Y).toFixed(2)+' 년',null,"refresh()")}
+  </div>
+  <div class="dsec">
+    <h4>사고 조건</h4>
+    ${slider('waterMass','RPV 가용 수량',20000,200000,1000,v=>(v/1000).toFixed(0)+' t',null,"refresh()")}
+    ${slider('steamAvail','수증기 가용도',0,1,0.05,v=>(v*100).toFixed(0)+' %',null,"refresh()")}
+    ${slider('oxLimit','산화 가능 Zr 분율',0.1,1,0.05,v=>(v*100).toFixed(0)+' %','용융물이 하부로 재배치되면 수증기 유로가 막혀 남은 Zr이 산화되지 못합니다. 실제 중대사고에서 전체 Zr의 30~70%가 산화되는 이유입니다. 10 CFR 50.44의 100%는 규제상 포락값입니다.',"refresh()")}
+    <label class="chk"><input type="checkbox" ${S.refloodAt>0?'checked':''}
+      onchange="S.refloodAt=this.checked?Math.max(2400,(S.gapStart>0?S.gapStart:1800)+1200):-1;refresh()"> 재침수 주입</label>
+    <label class="chk"><input type="checkbox" ${S.parOn?'checked':''} onchange="S.parOn=this.checked;render()"> PAR 작동</label>
+  </div>
+  <div class="dsec">
+    <h4>현재 상태</h4>
+    <div class="ros">
+      ${ro("T_fuel",(h.T-273).toFixed(0),"℃",h.T>1473?"m":"a")}
+      ${ro("수위",(100*(1-h.uncov)).toFixed(0),"%","c")}
+      ${ro("H₂",h.mH2.toFixed(0),"kg","m")}
+      ${ro("손상",(h.dmg*100).toFixed(0),"%","v")}
+    </div>
+  </div>
+  ${S.ledger?`<div class="dsec"><h4>계산 원장</h4>${ledgerHTML(h)}</div>`:''}
+  <div class="dsec">
+    <h4>표시 옵션</h4>
+    <label class="chk"><input type="checkbox" ${S.ledger?'checked':''} onchange="S.ledger=this.checked;render()"> 계산 원장 표시</label>
+    <label class="chk"><input type="checkbox" ${S.xeBurn?'checked':''} onchange="S.xeBurn=this.checked;refresh()"> ¹³⁵Xe 소멸 보정</label>
+    <div class="row" style="margin-top:8px">
+      <button class="pill" onclick="snapshot()">스냅샷</button>
+      <button class="pill" onclick="savePNG()">PNG 저장</button>
+    </div>
+  </div>
+  <div class="dsec">
+    <h4>근거 문헌</h4>
+    <p class="note" style="font-size:9.5px;line-height:1.6">
+    NUREG-1465 Table 3.12/3.13 · RG 1.183 · 10 CFR 50.44 · APR1400 DCD Ch.11.1 ·
+    IAEA Live Chart(ENSDF) · IAEA Handbook of Nuclear Data for Safeguards C-3 ·
+    OECD/NEA Chernobyl Ch.II · Baker–Just ANL-6548 · Cathcart–Pawel ORNL/NUREG-17 ·
+    Kalinowski et al. 2010 (MIRC) · SARA (Frid et al. 2001)</p>
+  </div>`;
+}
+function ledgerHTML(h){
+  const mZr=ENG.zrMass(S.nRod,S.od,S.th,S.Lact,S.rhoZr);
+  const x=ENG.xenon(S.phi);
+  return `<div class="eq" style="font-size:10px">Ḟ = 3.12e16 × ${S.P}
+  = ${sci(ENG.fissionRate(S.P),3)} /s
+
+A_i = (Y_i·Ḟ/${S.nB})·Σ(1−e^(−λt_b))
+
+P_d(${(S.t/3600).toFixed(2)}h)/P₀ = ${(ENG.decayHeat(S.t+1,S.T0op)*100).toFixed(4)}%
+  = ${(h.Pd/1e6).toFixed(2)} MW
+
+m_Zr = ${(mZr/1000).toFixed(2)} t
+m_H2 = 0.044196 × α × m_Zr
+  = ${h.mH2.toFixed(2)} kg
+x_H2 = ${ENG.h2Volpct(h.mH2,S.Vcont,S.Tcont).toFixed(3)} vol%
+
+σφ/λ(Xe) = ${x.burnRatio.toFixed(3)}
+ρ_Xe,eq = ${(x.rhoEq*1e5).toFixed(0)} pcm
+
+χ/Q(${(S.dist/1000).toFixed(1)}km, ${S.stab})
+  = ${sci(ENG.chiQ(S.dist,0,0,S.Hstack,S.windU,S.stab,0,S.rain*1e-4,S.vd),3)} s/m³
+유효 DF(비희가스) = ${transferDF('HA').toFixed(2)}×</div>`;
+}
+
+/* ==========================================================================
+   PRESETS
+   ========================================================================== */
+const PRESETS={
+ NORMAL:{n:"정상운전 — 사고 없음",p:{coolOK:1,oxLimit:0.65,waterMass:200000,steamAvail:0,keff:1.0,refloodAt:-1,DFspray:100,bypass:0.0005,leakRate:0.1,stab:"D",windU:3,Hstack:60}},
+ SBO:{n:"전전원상실 SBO (PWR)",p:{coolOK:0,oxLimit:0.55,type:"PWR",waterMass:80000,steamAvail:1.0,refloodAt:-1,DFspray:1,DFpool:1,bypass:0.002,leakRate:1.0,stab:"F",windU:2,Hstack:0,P:4063}},
+ LBLOCA:{n:"대형 냉각재상실사고 LBLOCA",p:{coolOK:0,oxLimit:0.45,type:"PWR",waterMass:45000,steamAvail:1.0,refloodAt:5400,DFspray:100,DFpool:1,bypass:0.0005,leakRate:0.5,stab:"D",windU:4,Hstack:0}},
+ TMI:{n:"TMI-2형 (부분용융, 격납건물 건전)",p:{coolOK:0,oxLimit:0.35,type:"PWR",waterMass:110000,steamAvail:0.55,refloodAt:9000,DFspray:100,DFpool:1,DFfilter:10,bypass:0.0001,leakRate:0.1,stab:"D",windU:4,Hstack:40}},
+ FUKU:{n:"후쿠시마형 (BWR, 벤팅·수소폭발)",p:{coolOK:0,oxLimit:0.75,type:"BWR",waterMass:60000,steamAvail:0.9,refloodAt:-1,DFspray:1,DFpool:80,DFfilter:1,bypass:0.01,leakRate:20,stab:"D",windU:5,Hstack:20,parOn:false}},
+ CHERN:{n:"체르노빌형 (즉발임계 + 개방 방출)",p:{coolOK:0,oxLimit:0.9,type:"PWR",waterMass:20000,steamAvail:1.0,refloodAt:-1,DFspray:1,DFpool:1,DFfilter:1,bypass:1.0,leakRate:100,stab:"D",windU:6,Hstack:120,keff:1.010,parOn:false}},
+ SGTR:{n:"증기발생기 세관파단 SGTR (격납건물 우회)",p:{coolOK:0,oxLimit:0.5,type:"PWR",waterMass:90000,steamAvail:0.8,refloodAt:-1,DFspray:100,bypass:0.05,leakRate:5,stab:"E",windU:3,Hstack:30}},
+};
+function loadPreset(k){
+  const P=PRESETS[k]; if(!P) return;
+  Object.assign(S,P.p); S.scenario=k; S.t=0; S.playing=false;
+  document.getElementById('preset').value=k;
+  document.getElementById('bPlay').textContent='▶';
+  document.getElementById('bPlay').classList.remove('pause');
+  document.getElementById('tScrub').value=0;
+  refresh(); toast('시나리오 적용: '+P.n);
+}
+
+/* ==========================================================================
+   TRANSPORT / ANIMATION
+   ========================================================================== */
+let lastTs=0;
+function tick(ts){
+  const dt=Math.min(100,ts-lastTs||16); lastTs=ts;
+  if(S.playing){
+    S.t=clamp(S.t+dt/1000*S.spd,0,TEND);
+    document.getElementById('tScrub').value=S.t;
+    updTrans();
+    if(['overview','meltdown','hydrogen','sourceterm','dispersion','dose','clock'].includes(S.tab))
+      (REDRAW[S.tab]||(()=>{}))(document.getElementById('main'));
+    updChain();
+    if(S.t>=TEND){ S.playing=false; document.getElementById('bPlay').textContent='▶';
+      document.getElementById('bPlay').classList.remove('pause'); }
+  }
+  if(PK.run) pkTick(dt);
+  if(S.tab==='dispersion'&&dispView==='puff'&&!S.playing){ /* idle */ }
+  requestAnimationFrame(tick);
+}
+function updTrans(){
+  const tg=tSinceGap(S.t);
+  document.getElementById('tRead').textContent=
+    `t = ${(S.t/3600).toFixed(2)} h`+(tg>=0?`  ·  gap+${tg.toFixed(2)} h`:'');
+  const h=stateAt(S.t);
+  let ph='정상운전';
+  if(h.uncov>0.02) ph='노심 노출';
+  if(h.T>1000) ph='피복관 파열 / Gap release';
+  if(h.T>1273) ph='Zr 산화';
+  if(h.T>1473) ph='산화 폭주 / In-vessel 용융';
+  if(tg>=0){ const p=ENG.phaseAt(tg,S.type); if(p<4) ph=PHASE[p]; else ph='후기 방출 / 재휘발'; }
+  document.getElementById('phaseTag').textContent=ph;
+}
+document.getElementById('bPlay').onclick=function(){
+  S.playing=!S.playing; this.textContent=S.playing?'❚❚':'▶';
+  this.classList.toggle('pause',S.playing);
+};
+document.getElementById('bRewind').onclick=()=>{ S.t=0; PK={n:1,C:1,t:0,run:false,trace:[],rhoIn:0};
+  document.getElementById('tScrub').value=0; updTrans(); render(); };
+document.getElementById('tScrub').oninput=function(){ S.t=+this.value; updTrans(); render(); };
+document.getElementById('spdSeg').onclick=e=>{
+  const b=e.target.closest('[data-spd]'); if(!b)return;
+  S.spd=+b.dataset.spd;
+  document.querySelectorAll('#spdSeg button').forEach(x=>x.classList.toggle('on',x===b));
+};
+
+/* ==========================================================================
+   TOP BAR ACTIONS
+   ========================================================================== */
+document.querySelectorAll('[data-lvl]').forEach(b=>b.onclick=()=>{
+  S.lvl=+b.dataset.lvl; document.body.dataset.lvl=S.lvl;
+  document.querySelectorAll('[data-lvl]').forEach(x=>x.classList.toggle('on',x===b));
+  toast('설명 깊이: '+['','초급','중급','전문가'][S.lvl]);
+});
+document.getElementById('bTheme').onclick=()=>{
+  const d=document.documentElement.dataset.theme==='day';
+  document.documentElement.dataset.theme=d?'':'day'; render(); toast(d?'야간 계기판 테마':'주간 테마');
+};
+document.getElementById('bDock').onclick=()=>{ document.body.classList.toggle('no-dock'); setTimeout(render,60); };
+document.getElementById('bLedger').onclick=()=>{ S.ledger=!S.ledger; renderDock(); toast(S.ledger?'계산 원장 표시':'계산 원장 숨김'); };
+document.getElementById('bExport').onclick=exportMenu;
+document.getElementById('bHelp').onclick=()=>{ go('learn'); };
+const pv=document.getElementById('preset');
+pv.innerHTML=Object.entries(PRESETS).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');
+pv.onchange=()=>loadPreset(pv.value);
+
+/* ---------- 내보내기 ---------- */
+function exportMenu(){
+  document.getElementById('modalTitle').textContent='내보내기';
+  document.getElementById('modalBd').innerHTML=`
+    <div class="grid g2">
+      <div class="card"><div class="bd">
+        <h3 style="margin:0 0 8px;font-size:13px">데이터</h3>
+        <button class="tbtn" style="display:block;width:100%;margin-bottom:7px" onclick="exportCSV()">노심 인벤토리 CSV</button>
+        <button class="tbtn" style="display:block;width:100%;margin-bottom:7px" onclick="exportTraj()">사고 시계열 CSV</button>
+        <button class="tbtn" style="display:block;width:100%;margin-bottom:7px" onclick="exportJSON()">전체 상태 JSON</button>
+        <button class="tbtn" style="display:block;width:100%" onclick="savePNG()">현재 탭 PNG</button>
+      </div></div>
+      <div class="card"><div class="bd">
+        <h3 style="margin:0 0 8px;font-size:13px">현재 설정 요약</h3>
+        <div class="eq" style="font-size:10px;white-space:pre-wrap">${JSON.stringify(
+          {시나리오:S.scenario,노형:S.type,출력_MWt:S.P,시각_h:+(S.t/3600).toFixed(3),
+           안정도:S.stab,풍속_ms:S.windU,방출고도_m:S.Hstack,
+           살수DF:S.DFspray,우회:S.bypass,누설_pctday:S.leakRate,PAR:S.parOn},null,1)}</div>
+      </div></div>
+    </div>`;
+  document.getElementById('modal').classList.add('show');
+}
+function dl(name,txt,type='text/csv'){
+  const b=new Blob(['\uFEFF'+txt],{type:type+';charset=utf-8'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000); toast('저장: '+name);
+}
+function exportCSV(){
+  const rows=[['nuclide','group','cum_yield_pct','halflife_s','saturation','activity_Bq','mass_g','specific_Bq_per_g','gamma_keV','I_gamma_pct']];
+  INV.forEach(n=>rows.push([n.nm,n.gr,(n.Y*100).toFixed(5),n.T.toFixed(3),n.sat.toFixed(5),
+    n.a.toExponential(5),n.mass.toExponential(5),n.sp.toExponential(5),n.eg,(n.ig*100).toFixed(4)]));
+  dl('RAPS-ST_core_inventory.csv',rows.map(r=>r.join(',')).join('\n'));
+}
+function exportTraj(){
+  const rows=[['t_s','t_h','decay_heat_MW','water_t','uncovered_frac','T_fuel_K','T_fuel_C','ox_frac','H2_kg','damage_frac','H2_volpct']];
+  for(let i=0;i<HIST.length;i+=12){ const h=HIST[i];
+    rows.push([h.t,(h.t/3600).toFixed(4),(h.Pd/1e6).toFixed(3),(h.mw/1000).toFixed(2),h.uncov.toFixed(4),
+      h.T.toFixed(1),(h.T-273.15).toFixed(1),h.alpha.toFixed(5),h.mH2.toFixed(3),h.dmg.toFixed(4),
+      ENG.h2Volpct(h.mH2,S.Vcont,S.Tcont).toFixed(4)]); }
+  dl('RAPS-ST_trajectory.csv',rows.map(r=>r.join(',')).join('\n'));
+}
+function exportJSON(){
+  dl('RAPS-ST_state.json',JSON.stringify({state:S,snapshots:cmpStore,
+    inventory:INV?INV.map(n=>({nm:n.nm,a:n.a,mass:n.mass})):null},null,2),'application/json');
+}
+function savePNG(){
+  const cvs=[...document.querySelectorAll('#main canvas')];
+  if(!cvs.length){toast('저장할 그래프가 없습니다');return;}
+  const pad=14, W=Math.max(...cvs.map(c=>c.width))+pad*2;
+  const Hh=cvs.reduce((a,c)=>a+c.height+pad,pad);
+  const o=document.createElement('canvas'); o.width=W; o.height=Hh;
+  const c=o.getContext('2d'); c.fillStyle=cvar('--ink'); c.fillRect(0,0,W,Hh);
+  let y=pad; cvs.forEach(cv=>{ c.drawImage(cv,pad,y); y+=cv.height+pad; });
+  o.toBlob(b=>{ const a=document.createElement('a'); a.href=URL.createObjectURL(b);
+    a.download='RAPS-ST_'+S.tab+'.png'; a.click(); toast('PNG 저장됨'); });
+}
+
+/* ---------- 키보드 ---------- */
+addEventListener('keydown',e=>{
+  if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  const ids=TABS.filter(t=>t.id).map(t=>t.id);
+  if(e.key===' '){ e.preventDefault(); document.getElementById('bPlay').click(); }
+  else if(e.key==='r'||e.key==='R') document.getElementById('bRewind').click();
+  else if(e.key==='ArrowRight'){ S.t=clamp(S.t+(e.shiftKey?600:60),0,TEND);
+    document.getElementById('tScrub').value=S.t; updTrans(); render(); }
+  else if(e.key==='ArrowLeft'){ S.t=clamp(S.t-(e.shiftKey?600:60),0,TEND);
+    document.getElementById('tScrub').value=S.t; updTrans(); render(); }
+  else if(e.key>='1'&&e.key<='9'){ const i=+e.key-1; if(ids[i]) go(ids[i]); }
+  else if(e.key==='t'||e.key==='T') document.getElementById('bTheme').click();
+  else if(e.key==='i'||e.key==='I') document.getElementById('bDock').click();
+  else if(e.key==='l'||e.key==='L') document.getElementById('bLedger').click();
+  else if(e.key==='e'||e.key==='E') exportMenu();
+  else if(e.key==='?') go('learn');
+  else if(e.key==='Escape') document.getElementById('modal').classList.remove('show');
+});
+addEventListener('resize',()=>{ clearTimeout(window.__rz); window.__rz=setTimeout(render,180); });
+document.addEventListener('dblclick',e=>{
+  const c=e.target.closest('.card'); if(!c)return;
+  const btn=c.querySelector('header .icb[onclick^="expand"]'); if(btn) btn.click();
+});
+
+/* ==========================================================================
+   INIT
+   ========================================================================== */
+buildChain(); buildRail();
+document.body.dataset.lvl=S.lvl;
+loadPreset('SBO');
+go('overview');
+updTrans();
+requestAnimationFrame(tick);
+setTimeout(()=>toast('▶ 를 누르면 사고가 진행됩니다 · 상단 인과사슬을 클릭해 이동하세요'),700);
+</script>
